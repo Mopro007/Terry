@@ -1,0 +1,50 @@
+# Render Blueprint: both services on the free plan.
+# Render asks for the values marked "sync: false" when you create it. They are never stored in Git.
+services:
+  - type: web
+    name: terry-web
+    runtime: node
+    region: frankfurt
+    plan: free
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: node server/index.js
+    healthCheckPath: /health
+    buildFilter:
+      ignoredPaths: [ai/**, "**/*.md"]
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: MONGODB_URI
+        sync: false
+      # You need this once, to create your account.
+      - key: SETUP_CODE
+        generateValue: true
+      - key: INTERNAL_SECRET
+        generateValue: true
+      - key: AI_URL
+        fromService:
+          type: web
+          name: terry-ai
+          property: host
+
+  - type: web
+    name: terry-ai
+    runtime: python
+    region: frankfurt
+    plan: free
+    rootDir: ai
+    buildCommand: uv sync --frozen --no-dev
+    startCommand: uv run --no-sync uvicorn terry_ai.server:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: INTERNAL_SECRET
+        fromService:
+          type: web
+          name: terry-web
+          envVarKey: INTERNAL_SECRET
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: OPENALEX_API_KEY
+        sync: false

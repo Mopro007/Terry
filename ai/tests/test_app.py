@@ -1,0 +1,191 @@
+"""The service as Express sees it, in sample mode, plus the run loop and the source parsers."""
+
+import json
+
+import httpx2
+import pytest
+from fastapi.testclient import TestClient
+
+from terry_ai import agent, jobs, runner, sample, sources
+from terry_ai.papers import Paper
+from terry_ai.providers import ModelError, Usage
+from terry_ai.schemas import Briefs, NumberedBrief, Rating, Ratings
+from terry_ai.server import app
+
+AUTH = {"Authorization": "Bearer local-development-only"}
+
+
+@pytest.fixture(autouse=True)
+def no_keys(monkeypatch):
+    for name in ("ANTHROPIC_API_KEY", "GEMINI_API_KEY", "OPENALEX_API_KEY"):
+        monkeypatch.delenv(name, raising=False)
+
+
+def test_secret_is_required():
+    client = TestClient(app)
+    assert client.get("/health").status_code == 200
+    assert client.get("/status").status_code == 401
+    assert client.post("/script", json={}, headers={"Authorization": "Bearer wrong"}).status_code == 401
+    assert client.get("/status", headers=AUTH).json()["sample"] is True
+
+
+@pytest.mark.parametrize("paper", sample.candidates(), ids=lambda p: p["arxivId"])
+def test_every_sample_script_passes_its_own_checks(paper):
+    reply = TestClient(app).post("/script", json={"paper": paper, "model": "claude-opus-5-6"}, headers=AUTH).json()
+    draft = reply["result"]
+    assert draft["claims"] and all(c["problem"] is None for c in draft["claims"]), draft["claims"]
+    if "script" in sample.BY_ID[paper["arxivId"]]:
+        assert 130 <= draft["words"] <= 180
+
+
+def test_chat_streams_lines():
+    body = {
+        "paper": sample.candidates()[0],
+        "model": "claude-opus-5-6",
+        "messages": [{"role": "user", "content": "Why?"}],
+    }
+    reply = TestClient(app).post("/chat", json=body, headers=AUTH)
+    assert "sample answer" in json.loads(reply.text.splitlines()[0])["text"]
+
+
+def test_run_loop_reports_results_and_errors(monkeypatch):
+    tasks = [{"step": "fetch", "source": "arxiv"}, {"step": "nonsense"}, {"step": None}]
+    posted = []
+
+    def express(request):
+        assert request.headers["authorization"] == AUTH["Authorization"]
+        if request.method == "GET":
+            return httpx2.Response(200, json=tasks.pop(0))
+        posted.append((request.url.path, json.loads(request.content)))
+        return httpx2.Response(200, json={})
+
+    real = httpx2.Client
+    monkeypatch.setattr(runner.httpx2, "Client", lambda **kw: real(**kw, transport=httpx2.MockTransport(express)))
+    runner.work("r1", "http://web")
+    assert len(posted[0][1]["result"]["papers"]) == 10
+    assert posted[1][0].endswith("/steps/nonsense") and "error" in posted[1][1]
+
+
+def test_ratings_are_matched_by_number_and_cleaned(monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "x")
+    result = Ratings(
+        papers=[
+            Rating(
+                number=2,
+                relevance=140,
+                relevance_reason="r",
+                area="core",
+                appeal=60,
+                appeal_reason="a",
+                tags=["EEG", "made up"],
+            )
+        ]
+    )
+    monkeypatch.setattr(jobs, "generate", lambda *a: (result, Usage("j", "claude-haiku-5-5", 1, 1)))
+    papers = [{"key": "a", "title": "A", "abstract": "x"}, {"key": "b", "title": "B", "abstract": "y"}]
+    ratings, _ = jobs.rate(papers, {})
+    assert ratings[0]["key"] == "a" and ratings[0]["relevance"] == 0
+    assert ratings[1]["relevance"] == 100 and ratings[1]["tags"] == ["EEG"]
+
+
+def test_cheap_model_falls_back(monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "x")
+    monkeypatch.setenv("GEMINI_API_KEY", "x")
+    monkeypatch.setattr(jobs.time, "sleep", lambda _: None)
+    used = []
+
+    def fake(job, model, *_):
+        used.append(model)
+        if model.startswith("gemini"):
+            raise ModelError("limit", rate_limited=True)
+        return Briefs(papers=[NumberedBrief(number=1, brief="b")]), Usage(job, model, 1, 1)
+
+    monkeypatch.setattr(jobs, "generate", fake)
+    briefs, _ = jobs.briefs([{"key": "a", "title": "A", "abstract": "x"}], {})
+    assert briefs == [{"key": "a", "brief": "b"}]
+    assert used == ["gemini-3.5-flash-lite"] * 3 + ["claude-haiku-5-5"]
+
+
+def client_for(routes):
+    def handler(request):
+        for part, data in routes.items():
+            if part in str(request.url):
+                return httpx2.Response(200, json=data) if not isinstance(data, int) else httpx2.Response(data)
+        return httpx2.Response(500)
+
+    return httpx2.Client(transport=httpx2.MockTransport(handler))
+
+
+def test_huggingface_marks_papers_outside_the_niche():
+    items = [
+        {"paper": {"id": "1", "title": "EEG model", "summary": "s", "upvotes": 5, "authors": [{"name": "A"}]}},
+        {"paper": {"id": "2", "title": "Image model", "summary": "s", "upvotes": 9, "authors": []}},
+    ]
+    papers = sources.huggingface(client_for({"daily_papers": items}), 7, sources.KEYWORDS)
+    assert [(p["arxivId"], p["nicheMatch"], p["upvotes"]) for p in papers] == [("1", True, 5), ("2", False, 9)]
+
+
+def test_biorxiv_keeps_only_papers_with_ai():
+    page = {
+        "messages": [{"total": "2"}],
+        "collection": [
+            {
+                "doi": "10.1/A",
+                "title": "Deep learning of spikes",
+                "abstract": "x",
+                "authors": "A, B.; C, D.",
+                "license": "cc_by",
+            },
+            {"doi": "10.1/B", "title": "Mouse whiskers", "abstract": "x", "authors": "E"},
+        ],
+    }
+    papers = sources.biorxiv(client_for({"biorxiv": page}), 7, [])
+    assert [p["doi"] for p in papers] == ["10.1/a"] and papers[0]["authors"] == ["A, B.", "C, D."]
+
+
+def test_hacker_news_counts_only_links_to_the_paper():
+    hits = {
+        "hits": [
+            {"url": "https://arxiv.org/abs/2401.01234", "points": 10, "num_comments": 4},
+            {"url": "https://x.y", "points": 99},
+        ]
+    }
+    assert sources.hacker_news(client_for({"hn.algolia": hits}), {"arxivId": "2401.01234"}) == 14
+
+
+def test_a_failing_source_never_shows_its_key(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "x")
+    monkeypatch.setenv("OPENALEX_API_KEY", "secret-key")
+    monkeypatch.setattr(sources, "new_client", lambda: client_for({"hn.algolia": {"hits": []}, "openalex": 500}))
+    result = jobs.signals([{"key": "a", "arxivId": "2401.01234"}])
+    assert result["signals"][0]["hackerNews"] == 0
+    assert "500" in result["errors"][0] and "secret-key" not in result["errors"][0]
+
+
+def test_agent_tools(paper):
+    express = client_for({"/internal/library": [{"id": "1", "title": "T"}]})
+    express.base_url = "http://web"
+    assert '"T"' in agent.run_tool("search_library", {"query": "eeg"}, express)[0]
+    assert agent.run_tool("get_paper", {"wrong": 1}, express)[0].startswith("Error")
+    assert agent.run_tool("delete_all", {}, express)[0].startswith("Error")
+    _, event = agent.run_tool("propose_script_edit", {"hook": "h", "body": "b", "reason": "r"}, express)
+    assert event == {"type": "proposal", "hook": "h", "body": "b", "reason": "r"}
+
+
+def test_closed_license_uses_the_abstract():
+    from terry_ai.papers import load
+
+    saved = {"doi": "10.1/x", "source": "biorxiv", "license": "cc_no", "title": "T", "abstract": "The abstract."}
+    loaded = load(saved)
+    assert isinstance(loaded, Paper) and loaded.text == "The abstract." and not loaded.full_text
+
+
+def test_huggingface_reads_every_page():
+    def answer(request):
+        page = int(request.url.params["p"])
+        ids = range(100) if page == 0 else range(100, 103)
+        paper = {"title": "Spiking neural network", "summary": "S.", "upvotes": 1}
+        return httpx2.Response(200, json=[{"paper": {"id": str(i), **paper}} for i in ids])
+
+    client = httpx2.Client(transport=httpx2.MockTransport(answer))
+    assert len(sources.huggingface(client, 1, sources.KEYWORDS)) == 103

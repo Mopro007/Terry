@@ -1,0 +1,186 @@
+import fs from 'node:fs'
+import path from 'node:path'
+import mongoose from 'mongoose'
+import { config, DEFAULT_KEYWORDS, DEFAULT_RUBRIC, ROOT } from './config.js'
+
+const { Schema } = mongoose
+const { ObjectId, Mixed } = Schema.Types
+const owner = { type: ObjectId, ref: 'User', required: true, index: true }
+const paperRef = { type: ObjectId, ref: 'Paper', required: true }
+const model = (name, fields, options = {}) =>
+  mongoose.model(name, new Schema(fields, { timestamps: true, minimize: false, ...options }))
+
+export const User = model('User', {
+  email: { type: String, required: true, unique: true, lowercase: true, trim: true },
+  passwordHash: { type: String, required: true },
+  // Two people opening a new Terry at once must not both get an account.
+  owner: { type: Boolean, default: true, unique: true },
+})
+
+export const Session = model('Session', {
+  tokenHash: { type: String, required: true, unique: true },
+  userId: owner,
+  expiresAt: { type: Date, required: true, index: { expireAfterSeconds: 0 } },
+})
+
+export const Settings = model('Settings', {
+  userId: { ...owner, unique: true },
+  runDay: { type: Number, default: 0 }, // 0 is Sunday
+  runTime: { type: String, default: '08:00' },
+  timezone: { type: String, default: 'Asia/Baghdad' },
+  keywords: { type: [String], default: () => [...DEFAULT_KEYWORDS] },
+  rubric: { type: String, default: DEFAULT_RUBRIC },
+  weights: { type: Mixed, default: null }, // null: the plan's weights, which change after four weeks
+  briefModel: { type: String, default: 'auto' },
+  scriptModel: { type: String, default: 'claude-opus-5-6' },
+  reviewModel: { type: String, default: 'claude-opus-5-6' },
+  chatModel: { type: String, default: 'claude-sonnet-5-6' },
+  monthlyLimit: { type: Number, default: 10 }, // US dollars
+  geminiFree: { type: Boolean, default: true },
+  learnFromScripts: { type: Boolean, default: true },
+})
+
+/** Facts about a paper. They are the same for every user. */
+export const Paper = model('Paper', {
+  arxivId: { type: String, index: { unique: true, partialFilterExpression: { arxivId: { $type: 'string' } } } },
+  doi: { type: String, index: { unique: true, partialFilterExpression: { doi: { $type: 'string' } } } },
+  titleKey: { type: String, index: true },
+  title: { type: String, required: true },
+  source: String,
+  authors: [String],
+  abstract: String,
+  url: String,
+  license: String,
+  publishedAt: Date,
+  upvotes: { type: Number, default: 0 },
+  stars: { type: Number, default: 0 },
+  hackerNews: Number,
+  citations: Number,
+  sample: Boolean,
+})
+
+/** What Terry and one user think of a paper. */
+export const Score = model(
+  'Score',
+  {
+    userId: owner,
+    paper: paperRef,
+    firstRun: { type: ObjectId, ref: 'Run' },
+    relevance: Number,
+    relevanceReason: String,
+    appeal: Number,
+    appealReason: String,
+    area: { type: String, enum: ['core', 'bci', 'brain_data', 'other'] },
+    tags: [String],
+    brief: String,
+    rating: { type: Number, default: 0 },
+    dismissed: { type: Boolean, default: false },
+    // One entry for each run that listed the paper.
+    lists: [{ _id: false, run: ObjectId, buzz: Number, citations: Number, rising: Boolean }],
+    // Raw buzz at the last check, to notice papers that take off later.
+    lastBuzz: { type: Number, default: 0 },
+    sample: Boolean,
+  },
+)
+Score.schema.index({ userId: 1, paper: 1 }, { unique: true })
+Score.schema.index({ userId: 1, 'lists.run': 1 })
+
+export const Script = model('Script', {
+  userId: owner,
+  paper: paperRef,
+  status: { type: String, enum: ['none', 'pick', 'draft', 'approved', 'filmed', 'posted', 'dismissed'], default: 'none' },
+  // The work in progress, if any. The old text stays usable meanwhile.
+  job: { type: Mixed, default: null },
+  drafts: { type: [Mixed], default: [] }, // two anonymous drafts waiting for a pick
+  note: String,
+  model: String,
+  hook: String,
+  body: String,
+  claims: { type: [Mixed], default: [] },
+  unsourcedNumbers: { type: [String], default: [] },
+  pronunciations: { type: [Mixed], default: [] },
+  captions: { type: Mixed, default: null },
+  fullText: Boolean,
+  review: { type: Mixed, default: null },
+  versions: { type: [Mixed], default: [] },
+  views: Number,
+  postedAt: Date,
+  sample: Boolean,
+})
+Script.schema.index({ userId: 1, paper: 1 }, { unique: true })
+
+export const Chat = model('Chat', {
+  userId: owner,
+  paper: paperRef,
+  messages: [{ role: String, content: String, proposal: Mixed, decision: String, at: { type: Date, default: Date.now } }],
+  sample: Boolean,
+})
+Chat.schema.index({ userId: 1, paper: 1 }, { unique: true })
+
+export const Run = model('Run', {
+  userId: owner,
+  status: { type: String, enum: ['running', 'done', 'failed'], default: 'running', index: true },
+  trigger: { type: String, enum: ['schedule', 'manual', 'first'] },
+  sample: Boolean,
+  days: { type: Number, default: 8 },
+  fetched: { type: Mixed, default: () => ({}) }, // source -> number of papers, or an error text
+  candidates: { type: [ObjectId], default: [] }, // new papers to rate
+  rechecks: { type: [ObjectId], default: [] }, // older papers whose buzz is read again
+  merged: { type: Boolean, default: false },
+  rated: { type: [ObjectId], default: [] },
+  signalled: { type: [ObjectId], default: [] },
+  picked: { type: [ObjectId], default: null },
+  briefed: { type: [ObjectId], default: [] },
+  waiting: { type: Mixed, default: null }, // the step that Python works on now
+  failures: { type: Mixed, default: () => ({}) },
+  notes: { type: [String], default: [] },
+  error: String,
+  kicks: { type: Number, default: 0 },
+  lastSeenAt: { type: Date, default: Date.now },
+  finishedAt: Date,
+})
+// Only one run at a time, even if two pings arrive together.
+Run.schema.index({ userId: 1 }, { unique: true, name: 'one_running', partialFilterExpression: { status: 'running' } })
+
+/** Raw papers of a run, kept until every source has answered. */
+export const Found = model('Found', { run: { type: ObjectId, index: true }, papers: [Mixed] })
+
+export const Usage = model('Usage', {
+  userId: owner,
+  job: String,
+  model: String,
+  inputTokens: Number,
+  outputTokens: Number,
+  cost: Number,
+})
+Usage.schema.index({ userId: 1, createdAt: 1 })
+
+/** What the user did, for learning later: ratings, dismissals, edits and comparison picks. */
+export const Event = model('Event', { userId: owner, type: { type: String }, paper: ObjectId, data: Mixed })
+
+const MODELS = [User, Session, Settings, Paper, Score, Script, Chat, Run, Found, Usage, Event]
+export const PERSONAL = { Settings, Score, Script, Chat, Run, Usage, Event }
+
+let local = null
+
+/** Without MONGODB_URI, Terry starts its own MongoDB and keeps the data in .data/. */
+async function startLocalMongo() {
+  const { MongoMemoryServer } = await import('mongodb-memory-server-core')
+  const dbPath = path.join(ROOT, '.data', 'mongodb')
+  fs.mkdirSync(dbPath, { recursive: true })
+  console.log('Starting a local MongoDB. The first start downloads it, which can take a few minutes.')
+  local = await MongoMemoryServer.create({ instance: { dbPath, storageEngine: 'wiredTiger', dbName: 'terry' } })
+  return local.getUri('terry')
+}
+
+export async function connect(uri = config.mongoUri) {
+  mongoose.set('strictQuery', true)
+  await mongoose.connect(uri || (await startLocalMongo()), { serverSelectionTimeoutMS: 15_000 })
+  // Unique indexes carry real rules here, so they must exist before the first request.
+  for (const m of MODELS) await m.createIndexes()
+}
+
+export async function disconnect() {
+  await mongoose.disconnect()
+  await local?.stop({ doCleanup: false })
+}

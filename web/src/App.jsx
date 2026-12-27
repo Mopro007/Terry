@@ -1,0 +1,153 @@
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
+import { Navigate, NavLink, Route, Routes, useSearchParams } from 'react-router'
+import { get } from './api.js'
+import Login from './Login.jsx'
+import { clearSaved, savedScripts } from './offline.js'
+import PaperDialog from './PaperDialog.jsx'
+import Papers from './Papers.jsx'
+import Scripts from './Scripts.jsx'
+import Settings from './Settings.jsx'
+import Teleprompter from './Teleprompter.jsx'
+import Trends from './Trends.jsx'
+import { Icon, Toast } from './ui.jsx'
+
+const RecordTest = lazy(() => import('./RecordTest.jsx'))
+const TABS = [
+  ['/', 'papers', 'Top papers'],
+  ['/scripts', 'scripts', 'Scripts'],
+  ['/teleprompter', 'teleprompter', 'Teleprompter'],
+  ['/trends', 'trends', 'Trends'],
+]
+
+export default function App() {
+  return (
+    <>
+      <Routes>
+        {/* Open to everyone, so any phone can be tested without an account. */}
+        <Route
+          path="/record-test"
+          element={
+            <Suspense>
+              <RecordTest />
+            </Suspense>
+          }
+        />
+        <Route path="*" element={<Terry />} />
+      </Routes>
+      <Toast />
+    </>
+  )
+}
+
+function Terry() {
+  const [session, setSession] = useState(null)
+  const [slow, setSlow] = useState(false)
+  const load = useCallback(async () => {
+    try {
+      setSession(await get('/session'))
+    } catch {
+      setSession({ offline: true })
+    }
+  }, [])
+
+  useEffect(() => {
+    load()
+    const timer = setTimeout(() => setSlow(true), 2500)
+    const signedOut = () => load()
+    window.addEventListener('terry:signed-out', signedOut)
+    window.addEventListener('online', load)
+    return () => {
+      clearTimeout(timer)
+      window.removeEventListener('terry:signed-out', signedOut)
+      window.removeEventListener('online', load)
+    }
+  }, [load])
+
+  // Opening the app wakes up the AI service. Ask again until it has said which keys it has.
+  const unsure = session?.user && session.ai.checking
+  useEffect(() => {
+    if (!unsure) return
+    const timer = setTimeout(load, 4000)
+    return () => clearTimeout(timer)
+  }, [unsure, session, load])
+
+  if (!session) return <main className="wrap">{slow && <p role="status">Terry is waking up. This can take a minute.</p>}</main>
+  if (session.offline) return <Offline onRetry={load} />
+  if (!session.user) return <Login session={session} onDone={setSession} />
+  return (
+    <SignedIn
+      session={session}
+      onSignOut={() => {
+        clearSaved()
+        load()
+      }}
+    />
+  )
+}
+
+function Offline({ onRetry }) {
+  return (
+    <>
+      <div id="note">
+        No connection to Terry. <button onClick={onRetry}>Try again</button>
+      </div>
+      <Teleprompter offline={savedScripts()} />
+    </>
+  )
+}
+
+function SignedIn({ session, onSignOut }) {
+  const [params, setParams] = useSearchParams()
+  const [version, setVersion] = useState(0) // grows when a dialog may have changed the page below
+  const paper = params.get('paper')
+  const settings = params.has('settings')
+  const open = (next) => setParams(next, { preventScrollReset: true })
+  const close = () => {
+    setParams({}, { replace: true, preventScrollReset: true })
+    setVersion((v) => v + 1)
+  }
+  const page = {
+    version,
+    onOpen: (id, pane = 'brief') => open({ paper: id, pane }),
+    onSettings: () => open({ settings: '1' }),
+  }
+  return (
+    <>
+      <div className="app">
+        {session.ai.sample && (
+          <div id="note">
+            Sample papers. <button onClick={page.onSettings}>Add your AI key</button> to get real ones.
+          </div>
+        )}
+        <main>
+          <Routes>
+            <Route path="/" element={<Papers {...page} />} />
+            <Route path="/scripts" element={<Scripts {...page} />} />
+            <Route path="/teleprompter" element={<Teleprompter {...page} />} />
+            <Route path="/trends" element={<Trends {...page} />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </main>
+      </div>
+      <nav aria-label="Main">
+        <h2 className="brand">Terry</h2>
+        {TABS.map(([to, icon, name]) => (
+          <NavLink key={to} to={to} end>
+            <Icon name={icon} />
+            <span>{name}</span>
+          </NavLink>
+        ))}
+      </nav>
+      {paper && (
+        <PaperDialog
+          key={paper}
+          id={paper}
+          pane={params.get('pane') ?? 'brief'}
+          onPane={(pane) => setParams({ paper, pane }, { replace: true, preventScrollReset: true })}
+          onClose={close}
+        />
+      )}
+      {settings && <Settings session={session} onClose={close} onSignOut={onSignOut} />}
+    </>
+  )
+}
