@@ -1,4 +1,52 @@
 # Terry
-My 1st Ai Agent, scraping new research papers in the field of Ai and summarize them for me to post on them on social media.
 
-The plan has two parts: a web app (not built yet) and a Python service in [`ai/`](ai/README.md), which turns one paper into one sourced video script.
+Terry finds new research where AI meets neuroscience, ranks it by how well it would work as a video, writes one-minute scripts with a source for every claim, and records you with a teleprompter over the camera.
+
+## Start it on your computer
+
+You need [Node.js](https://nodejs.org/) 22.12 or newer and [uv](https://docs.astral.sh/uv/getting-started/installation/).
+
+```bash
+npm run setup   # installs everything and creates .env
+npm start       # then open http://localhost:3000
+```
+
+Terry works right away with ten sample papers. No key and no database account needed.
+
+## Paste your API key
+
+Open `.env` in this folder, paste your Claude key after `ANTHROPIC_API_KEY=`, and run `npm start` again. The samples disappear and Terry looks for real papers. Git ignores `.env`, so your key never reaches GitHub.
+
+Other values in `.env` are optional: a Gemini key (rates papers for free, and lets you compare two scripts), an OpenAlex key (citation counts), and `MONGODB_URI` (without it, Terry runs its own local MongoDB and keeps the data in `.data/`).
+
+## Put it online
+
+The camera works on a phone only over https, so using Terry on your phone needs a deploy. [`render.yaml`](render.yaml) describes two free Render services.
+
+1. Create a free MongoDB Atlas cluster and copy its connection string.
+2. In Render, choose **New > Blueprint** and pick this repository. Render asks for `MONGODB_URI`, `ANTHROPIC_API_KEY` and the two optional keys.
+3. Open terry-web, copy `SETUP_CODE` from **Environment**, open Terry's address and create your account.
+4. On [cron-job.org](https://cron-job.org/), call `https://YOUR-TERRY-WEB-ADDRESS/health` every 10 minutes from 07:00 to 01:00. It keeps Terry awake and starts the weekly run. All day would use up Render's 750 free hours.
+
+On an iPhone, open Terry in Safari, then **Share > Add to Home Screen**. To check how a phone records, open `/record-test`. It needs no account and uploads nothing.
+
+## How it works
+
+```text
+phone or laptop ──> terry-web (Express, React, MongoDB) <──> terry-ai (Python, FastAPI) ──> Claude, Gemini, arXiv, …
+```
+
+- `web/`: the React app. `Stage.jsx` is the teleprompter, and `recorder.js` holds the camera code.
+- `server/`: Express. Only this service touches the database. `runs.js` decides each step of the weekly run, and `scoring.js` holds the virality score.
+- `ai/`: the Python service, [described here](ai/README.md). It keeps nothing, so a run that stops halfway continues from the last saved step.
+
+## Develop
+
+```bash
+npm run dev             # reloads on every change, at http://localhost:5173
+npm test                # server tests, against a real MongoDB
+cd ai && uv run pytest  # Python tests
+npm run reset-password  # stop Terry first if you use the local database
+```
+
+The tests never call a paid API.

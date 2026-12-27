@@ -9,7 +9,9 @@ const headers = { Authorization: `Bearer ${config.secret}`, 'Content-Type': 'app
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 let status = { reachable: false, sample: null, claude: false, gemini: false }
+let checkedAt = 0
 export const lastStatus = () => status
+export const statusAge = () => Date.now() - checkedAt
 
 export async function wake(limit = WAKE_LIMIT) {
   const until = Date.now() + limit
@@ -27,6 +29,7 @@ export async function wake(limit = WAKE_LIMIT) {
 }
 
 export async function readStatus(limit) {
+  checkedAt = Date.now()
   try {
     await wake(limit)
     const response = await fetch(`${config.aiUrl}/status`, { headers, signal: AbortSignal.timeout(15_000) })

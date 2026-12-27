@@ -10,7 +10,7 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel
 
 from . import agent, jobs, runner
-from .config import sample_mode, shared_secret
+from .config import LOCAL_WEB, sample_mode, shared_secret
 from .providers import ModelError, Usage, has_claude_key, has_gemini_key
 
 logging.basicConfig(level=logging.INFO)
@@ -29,6 +29,7 @@ Guard = Depends(require_secret)
 
 class RunBody(BaseModel):
     run_id: str
+    web_url: str = LOCAL_WEB  # where Express answers; it sends its own address
 
 
 class ScriptBody(BaseModel):
@@ -53,6 +54,7 @@ class ChatBody(BaseModel):
     model: str
     messages: list[dict]
     script: str | None = None
+    web_url: str = LOCAL_WEB
 
 
 def answer(result: tuple[dict, list[Usage]]) -> dict:
@@ -77,7 +79,7 @@ def status() -> dict:
 
 @app.post("/run", dependencies=[Guard])
 def run(body: RunBody) -> dict:
-    return {"started": runner.start(body.run_id)}
+    return {"started": runner.start(body.run_id, body.web_url)}
 
 
 @app.post("/script", dependencies=[Guard])
@@ -97,6 +99,6 @@ def review(body: ReviewBody) -> dict:
 
 @app.post("/chat", dependencies=[Guard])
 def chat(body: ChatBody) -> StreamingResponse:
-    events = agent.chat(body.paper, body.messages, body.script, body.model)
+    events = agent.chat(body.paper, body.messages, body.script, body.model, body.web_url)
     lines = (json.dumps(event, ensure_ascii=False) + "\n" for event in events)
     return StreamingResponse(lines, media_type="application/x-ndjson")

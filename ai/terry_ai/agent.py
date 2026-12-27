@@ -12,7 +12,7 @@ import httpx2
 from pydantic import BaseModel, ValidationError
 
 from . import prompts, sample
-from .config import sample_mode, shared_secret, web_url
+from .config import sample_mode, shared_secret
 from .papers import load
 from .providers import MAX_OUTPUT_TOKENS, ModelError, Usage, claude_error, claude_options
 
@@ -83,7 +83,7 @@ def run_tool(name: str, raw: object, express: httpx2.Client) -> tuple[str, dict 
         return f"Error: the library could not be read. {error}", None
 
 
-def chat(saved: dict, history: list[dict], script: str | None, model: str) -> Iterator[dict]:
+def chat(saved: dict, history: list[dict], script: str | None, model: str, web_url: str) -> Iterator[dict]:
     """Yield events for the browser: text, tool, proposal, usage and error."""
     if sample_mode():
         yield {"type": "text", "text": sample.chat_answer(saved, history[-1]["content"])}
@@ -91,17 +91,17 @@ def chat(saved: dict, history: list[dict], script: str | None, model: str) -> It
     try:
         if not model.startswith("claude-"):
             raise ModelError("The paper chat works with Claude models only. Choose one in Settings.")
-        yield from _loop(saved, history, script, model)
+        yield from _loop(saved, history, script, model, web_url)
     except ModelError as error:
         yield {"type": "error", "message": str(error)}
 
 
-def _loop(saved: dict, history: list[dict], script: str | None, model: str) -> Iterator[dict]:
+def _loop(saved: dict, history: list[dict], script: str | None, model: str, web_url: str) -> Iterator[dict]:
     system = prompts.chat_system(load(saved), script)
     tools = tool_definitions(bool(script))
     messages: list = [{"role": m["role"], "content": m["content"]} for m in history]
     headers = {"Authorization": f"Bearer {shared_secret()}"}
-    with httpx2.Client(base_url=web_url(), headers=headers, timeout=30) as express:
+    with httpx2.Client(base_url=web_url, headers=headers, timeout=30) as express:
         for round_number in range(MAX_TOOL_ROUNDS + 1):
             try:
                 with anthropic.Anthropic().beta.messages.stream(

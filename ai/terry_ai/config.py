@@ -10,10 +10,7 @@ from .providers import has_claude_key, has_gemini_key
 load_dotenv(Path(__file__).resolve().parents[2] / ".env")
 
 LOCAL_SECRET = "local-development-only"
-
-
-def web_url() -> str:
-    return os.environ.get("WEB_URL", "http://127.0.0.1:3000").rstrip("/")
+LOCAL_WEB = "http://127.0.0.1:3000"
 
 
 def shared_secret() -> str:

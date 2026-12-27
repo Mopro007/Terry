@@ -1,21 +1,12 @@
 # terry-ai
 
-Terry's Python side. For now it is one command: a paper goes in, and a sourced one-minute video script comes out.
+Terry's Python side. `terry_ai/server.py` is the service that Express calls. There is also a command that turns one paper into one script without the app.
 
 ## Set up
 
-You need [uv](https://docs.astral.sh/uv/) and Python 3.12 or newer.
+`npm run setup` in the top folder installs this part too. The keys come from the `.env` file in the top folder. Without a key, the service answers with samples from `sample_data.json`.
 
-```bash
-cd ai
-uv sync
-cp .env.example .env   # then add your keys
-```
-
-- `ANTHROPIC_API_KEY`: from the [Claude Console](https://platform.claude.com/). Set a monthly spending limit there.
-- `GEMINI_API_KEY`: optional, from [Google AI Studio](https://aistudio.google.com/). The free tier is enough.
-
-## Use
+## Use the command
 
 ```bash
 uv run terry script 2401.01234                               # arXiv ID or link
@@ -26,7 +17,17 @@ uv run terry script --help
 
 Each run prints the brief, the script with its evidence, an AI review, captions and the cost. It also saves them as Markdown and JSON in `output/`, which git ignores.
 
-## How it works
+## The service
+
+| File | What it does |
+| --- | --- |
+| `server.py` | HTTP endpoints. All but `/health` need `INTERNAL_SECRET` |
+| `runner.py` | Works through the weekly run, one step at a time, as Express decides |
+| `sources.py` | arXiv, Hugging Face, bioRxiv, Hacker News and OpenAlex |
+| `jobs.py` | Ratings, briefs, scripts, rewrites and reviews |
+| `agent.py` | The paper chat, a hand-written tool loop |
+
+## How a script is made
 
 1. `papers.py` gets the title, abstract and PDF text from arXiv.
 2. The cheapest model writes a brief from the abstract. That is Gemini 3.5 Flash-Lite with a Gemini key, and Claude Haiku 5.5 without one.

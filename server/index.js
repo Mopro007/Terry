@@ -1,7 +1,7 @@
 import { createApp } from './app.js'
 import { checkConfig, config } from './config.js'
 import { connect, disconnect } from './db.js'
-import { removeSamples, tick } from './runs.js'
+import { checkAi, tick } from './runs.js'
 
 checkConfig()
 await connect()
@@ -10,17 +10,9 @@ const server = createApp().listen(config.port, config.host, (error) => {
   console.log(`Terry is ready: http://localhost:${config.port}`)
 })
 
-async function look() {
-  try {
-    await removeSamples()
-    await tick()
-  } catch (error) {
-    console.error(error)
-  }
-}
-// The first look also learns which AI keys are set.
-look()
-const timer = setInterval(look, 60_000)
+const report = (error) => console.error(error)
+checkAi().catch(report)
+const timer = setInterval(() => tick().catch(report), 60_000)
 
 async function stop() {
   clearInterval(timer)

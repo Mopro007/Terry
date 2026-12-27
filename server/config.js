@@ -8,12 +8,17 @@ dotenv.config({ path: path.join(ROOT, '.env'), quiet: true })
 const env = process.env
 export const production = Boolean(env.RENDER) || env.NODE_ENV === 'production'
 
+/** Render gives only the name of the other service, such as terry-ai-x1y2. */
+const aiUrl = (value) => (value.includes('://') ? value.replace(/\/$/, '') : `https://${value}.onrender.com`)
+
 export const config = {
   port: Number(env.PORT || 3000),
   // On your own computer only this computer can open Terry. A host has to accept outside traffic.
   host: env.HOST || (production ? '0.0.0.0' : '127.0.0.1'),
   mongoUri: env.MONGODB_URI || '',
-  aiUrl: (env.AI_URL || 'http://127.0.0.1:8000').replace(/\/$/, ''),
+  aiUrl: aiUrl(env.AI_URL || 'http://127.0.0.1:8000'),
+  // terry-ai fetches its tasks from here.
+  webUrl: env.RENDER_EXTERNAL_URL || `http://127.0.0.1:${Number(env.PORT || 3000)}`,
   secret: env.INTERNAL_SECRET || (production ? '' : 'local-development-only'),
   setupCode: env.SETUP_CODE || '',
 }

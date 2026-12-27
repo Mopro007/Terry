@@ -9,7 +9,7 @@ import threading
 import httpx2
 
 from . import jobs, sample, sources
-from .config import sample_mode, shared_secret, web_url
+from .config import sample_mode, shared_secret
 from .providers import ModelError
 
 log = logging.getLogger(__name__)
@@ -34,10 +34,10 @@ def do_step(step: str, data: dict) -> dict:
     raise ValueError(f"Unknown step {step}")
 
 
-def work(run_id: str) -> None:
+def work(run_id: str, web_url: str) -> None:
     headers = {"Authorization": f"Bearer {shared_secret()}"}
     try:
-        with httpx2.Client(base_url=web_url(), headers=headers, timeout=60) as express:
+        with httpx2.Client(base_url=web_url, headers=headers, timeout=60) as express:
             while True:
                 response = express.get(f"/internal/runs/{run_id}/next")
                 response.raise_for_status()
@@ -60,10 +60,10 @@ def work(run_id: str) -> None:
             _active.discard(run_id)
 
 
-def start(run_id: str) -> bool:
+def start(run_id: str, web_url: str) -> bool:
     with _lock:
         if run_id in _active:
             return False
         _active.add(run_id)
-    threading.Thread(target=work, args=(run_id,), daemon=True).start()
+    threading.Thread(target=work, args=(run_id, web_url), daemon=True).start()
     return True

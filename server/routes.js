@@ -5,7 +5,7 @@ import * as auth from './auth.js'
 import { BRIEF_MODELS, config, DEFAULT_KEYWORDS, DEFAULT_RUBRIC, modelName, MODELS } from './config.js'
 import { Chat, Event, Paper, PERSONAL, Run, Score, Script, Settings, User } from './db.js'
 import { HttpError } from './errors.js'
-import { currentWeights, finishedRuns, SOURCE_NAMES, startRun } from './runs.js'
+import { checkAi, currentWeights, finishedRuns, isChecking, SOURCE_NAMES, startRun } from './runs.js'
 import { validRunTime } from './schedule.js'
 import { defaultWeights, MIN_RELEVANCE, total } from './scoring.js'
 import * as scripts from './scripts.js'
@@ -25,14 +25,18 @@ api.param('id', (_req, _res, next, id) => next(mongoose.isObjectIdOrHexString(id
 
 // ---------- sign in ----------
 
+const STATUS_LIFE = 60_000
 const session = (user) => {
   const { sample, claude, gemini, reachable } = ai.lastStatus()
-  return { user: user && { email: user.email }, ai: { sample, claude, gemini, reachable } }
+  return { user: { email: user.email }, ai: { sample, claude, gemini, reachable, checking: isChecking() } }
 }
 
 api.get('/session', async (req, res) => {
   const user = await auth.currentUser(req)
-  if (user) return res.json(session(user))
+  if (user) {
+    if (ai.statusAge() > STATUS_LIFE) checkAi().catch((error) => console.error(error))
+    return res.json(session(user))
+  }
   const needsSetup = !(await User.exists({}))
   res.json({ user: null, needsSetup, needsCode: needsSetup && Boolean(config.setupCode) })
 })
@@ -230,7 +234,7 @@ api.post('/papers/:id/chat', async (req, res) => {
     }))
     const answer = await ai.call('/chat', {
       paper: scripts.forPython(paper), model: settings.chatModel, script: script?.hook ? scripts.spoken(script) : null,
-      messages: [...history, { role: 'user', content: question }],
+      messages: [...history, { role: 'user', content: question }], web_url: config.webUrl,
     })
 
     res.set({ 'Content-Type': 'application/x-ndjson', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' })

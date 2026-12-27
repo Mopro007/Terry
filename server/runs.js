@@ -4,6 +4,7 @@
  * Everything needed to continue is in the Run document, so a restart in the middle loses nothing.
  */
 import * as ai from './ai.js'
+import { config } from './config.js'
 import { Chat, Found, Paper, Run, Score, Script, Settings, User } from './db.js'
 import { HttpError } from './errors.js'
 import { lastDue } from './schedule.js'
@@ -59,7 +60,7 @@ export async function kick(runId) {
       if (!status.reachable) throw new HttpError(503, 'The AI service is not answering.')
       await Run.updateOne({ _id: runId }, { sample: status.sample })
     }
-    await ai.call('/run', { run_id: String(runId) }, 30_000)
+    await ai.call('/run', { run_id: String(runId), web_url: config.webUrl }, 30_000)
   } catch (error) {
     console.warn('Could not start the run:', error.message)
     await Run.updateOne({ _id: runId, status: 'running' }, { error: error.message })
@@ -89,8 +90,8 @@ export async function tick(now = new Date()) {
 }
 
 /** Once a real key is there, the examples go away. Real papers and scripts are never touched. */
-export async function removeSamples() {
-  const status = await ai.readStatus(5000)
+async function removeSamples() {
+  const status = await ai.readStatus()
   if (!status.reachable || status.sample) return false
   if (!(await Run.exists({ sample: true })) && !(await Paper.exists({ sample: true }))) return false
   await Run.deleteMany({ sample: true })
@@ -98,8 +99,20 @@ export async function removeSamples() {
   const used = await Score.distinct('paper')
   await Paper.deleteMany({ sample: true, _id: { $nin: used } })
   console.log('Found an AI key, so the sample papers were removed.')
+  for (const user of await User.find().lean()) await startRun(user._id, 'first').catch((error) => console.warn(error.message))
   return true
 }
+
+/**
+ * Ask terry-ai which keys it has. This also wakes it up, so it happens only when someone opens Terry:
+ * on Render, both free services share one monthly budget of hours.
+ */
+let checking = null
+export function checkAi() {
+  checking ??= removeSamples().finally(() => (checking = null))
+  return checking
+}
+export const isChecking = () => Boolean(checking)
 
 const finish = (run, notes = []) =>
   Run.updateOne(

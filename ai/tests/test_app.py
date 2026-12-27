@@ -61,7 +61,7 @@ def test_run_loop_reports_results_and_errors(monkeypatch):
 
     real = httpx2.Client
     monkeypatch.setattr(runner.httpx2, "Client", lambda **kw: real(**kw, transport=httpx2.MockTransport(express)))
-    runner.work("r1")
+    runner.work("r1", "http://web")
     assert len(posted[0][1]["result"]["papers"]) == 10
     assert posted[1][0].endswith("/steps/nonsense") and "error" in posted[1][1]
 

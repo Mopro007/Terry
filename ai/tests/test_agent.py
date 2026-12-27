@@ -79,9 +79,9 @@ def server(monkeypatch):
         "no_proxy": "127.0.0.1",
         "ANTHROPIC_BASE_URL": url,
         "ANTHROPIC_API_KEY": "test",
-        "WEB_URL": url,
     }.items():
         monkeypatch.setenv(name, value)
+    state["url"] = url
     yield state
     http.shutdown()
 
@@ -93,7 +93,7 @@ SEARCH = {"type": "tool_use", "id": "t1", "name": "search_library", "input": {"q
 
 def test_loop_runs_a_tool_then_answers(server):
     server["replies"] = [([SEARCH], "tool_use"), ([{"type": "text", "text": "One older paper."}], "end_turn")]
-    events = list(agent.chat(PAPER, ASK, None, "claude-opus-5-6"))
+    events = list(agent.chat(PAPER, ASK, None, "claude-opus-5-6", server["url"]))
     assert [e["type"] for e in events] == ["usage", "tool", "text", "usage"]
     assert server["library"] == ["/internal/library?q=spikes"]
     first, second = server["claude"]
@@ -111,17 +111,17 @@ def test_script_edit_becomes_a_proposal(server):
         "input": {"hook": "H", "body": "B", "reason": "R"},
     }
     server["replies"] = [([edit], "tool_use"), ([{"type": "text", "text": "Have a look."}], "end_turn")]
-    events = list(agent.chat(PAPER, ASK, "Old script", "claude-opus-5-6"))
+    events = list(agent.chat(PAPER, ASK, "Old script", "claude-opus-5-6", server["url"]))
     assert {"type": "proposal", "hook": "H", "body": "B", "reason": "R"} in events
 
 
 def test_loop_stops_after_six_tool_rounds(server):
     server["replies"] = [([SEARCH], "tool_use")]
-    events = list(agent.chat(PAPER, ASK, None, "claude-opus-5-6"))
+    events = list(agent.chat(PAPER, ASK, None, "claude-opus-5-6", server["url"]))
     assert events[-1]["type"] == "error" and "six tool rounds" in events[-1]["message"]
     assert len(server["library"]) == 6
 
 
 def test_refusal_is_an_error_not_an_answer(server):
     server["replies"] = [([], "refusal")]
-    assert "refusal" in list(agent.chat(PAPER, ASK, None, "claude-opus-5-6"))[-1]["message"]
+    assert "refusal" in list(agent.chat(PAPER, ASK, None, "claude-opus-5-6", server["url"]))[-1]["message"]
