@@ -27,8 +27,15 @@ PRICES = {
 HAIKU_LONG_PROMPT = 100_000  # Claude Haiku 5.5 costs five times more above this
 
 
+CACHE_WRITE, CACHE_READ = 1.25, 0.05  # multiples of the input price, for Opus and Sonnet
+
+
 class ModelError(Exception):
     """A model call failed. The message is meant for the user."""
+
+    def __init__(self, message: str, rate_limited: bool = False):
+        super().__init__(message)
+        self.rate_limited = rate_limited
 
 
 @dataclass
@@ -37,6 +44,8 @@ class Usage:
     model: str
     input_tokens: int
     output_tokens: int
+    cache_write_tokens: int = 0
+    cache_read_tokens: int = 0
 
     @property
     def cost(self) -> float | None:
@@ -45,11 +54,44 @@ class Usage:
         price_in, price_out = PRICES[self.model]
         if self.model == "claude-haiku-5-5" and self.input_tokens > HAIKU_LONG_PROMPT:
             price_in, price_out = price_in * 5, price_out * 5
-        return (self.input_tokens * price_in + self.output_tokens * price_out) / 1_000_000
+        paid_input = self.input_tokens + self.cache_write_tokens * CACHE_WRITE + self.cache_read_tokens * CACHE_READ
+        return (paid_input * price_in + self.output_tokens * price_out) / 1_000_000
+
+    def as_dict(self) -> dict:
+        return {
+            "job": self.job,
+            "model": self.model,
+            "inputTokens": self.input_tokens + self.cache_write_tokens + self.cache_read_tokens,
+            "outputTokens": self.output_tokens,
+            "cost": self.cost,
+        }
+
+
+def has_claude_key() -> bool:
+    return bool(os.environ.get("ANTHROPIC_API_KEY"))
 
 
 def has_gemini_key() -> bool:
     return bool(os.environ.get("GEMINI_API_KEY"))
+
+
+def claude_options(model: str) -> dict:
+    """Safety filters sometimes decline harmless biology. Claude then retries on
+    another Claude model inside the same call. Haiku has no such fallback."""
+    if model.startswith("claude-haiku"):
+        return {}
+    return {"betas": ["server-side-fallback-2026-07-01"], "fallbacks": "default"}
+
+
+def claude_error(model: str, error: Exception) -> ModelError:
+    if isinstance(error, anthropic.AuthenticationError):
+        return ModelError("Claude rejected the API key. Check ANTHROPIC_API_KEY.")
+    # The SDK raises TypeError, not its own error type, when it finds no credentials.
+    if isinstance(error, TypeError) and "authentication" in str(error):
+        return ModelError(f"{model} needs a Claude API key. Add ANTHROPIC_API_KEY.")
+    if isinstance(error, anthropic.AnthropicError):
+        return ModelError(f"{model}: {error}", isinstance(error, anthropic.RateLimitError))
+    raise error
 
 
 def generate[T: BaseModel](job: str, model: str, system: str, prompt: str, schema: type[T]) -> tuple[T, Usage]:
@@ -62,11 +104,6 @@ def generate[T: BaseModel](job: str, model: str, system: str, prompt: str, schem
 
 
 def _claude[T: BaseModel](job: str, model: str, system: str, prompt: str, schema: type[T]) -> tuple[T, Usage]:
-    options = {}
-    if not model.startswith("claude-haiku"):
-        # Safety filters sometimes decline harmless biology. Claude then retries
-        # on another Claude model inside the same call. Haiku has no such fallback.
-        options = {"betas": ["server-side-fallback-2026-07-01"], "fallbacks": "default"}
     try:
         response = anthropic.Anthropic().beta.messages.create(
             model=model,
@@ -77,17 +114,10 @@ def _claude[T: BaseModel](job: str, model: str, system: str, prompt: str, schema
                 "effort": "medium",
                 "format": {"type": "json_schema", "schema": anthropic.transform_schema(schema)},
             },
-            **options,
+            **claude_options(model),
         )
-    except anthropic.AuthenticationError as error:
-        raise ModelError("Claude rejected the API key. Check ANTHROPIC_API_KEY in .env.") from error
-    except TypeError as error:
-        # The SDK raises this, not its own error type, when it finds no credentials.
-        if "authentication" not in str(error):
-            raise
-        raise ModelError("No Claude credentials found. Put ANTHROPIC_API_KEY in .env.") from error
-    except anthropic.AnthropicError as error:
-        raise ModelError(f"{model}: {error}") from error
+    except (TypeError, anthropic.AnthropicError) as error:
+        raise claude_error(model, error) from error
     if response.stop_reason != "end_turn":
         raise ModelError(f"{model} gave no usable answer (stop reason: {response.stop_reason}).")
     text = next((b.text for b in reversed(response.content) if b.type == "text"), "")
@@ -97,7 +127,7 @@ def _claude[T: BaseModel](job: str, model: str, system: str, prompt: str, schema
 
 def _gemini[T: BaseModel](job: str, model: str, system: str, prompt: str, schema: type[T]) -> tuple[T, Usage]:
     if not has_gemini_key():
-        raise ModelError(f"{model} needs GEMINI_API_KEY in .env.")
+        raise ModelError(f"{model} needs a Gemini API key. Add GEMINI_API_KEY.")
     config = genai_types.GenerateContentConfig(
         system_instruction=system,
         max_output_tokens=MAX_OUTPUT_TOKENS,
@@ -108,7 +138,7 @@ def _gemini[T: BaseModel](job: str, model: str, system: str, prompt: str, schema
         with genai.Client(api_key=os.environ["GEMINI_API_KEY"]) as client:
             response = client.models.generate_content(model=model, contents=prompt, config=config)
     except genai_errors.APIError as error:
-        raise ModelError(f"{model}: {error.message}") from error
+        raise ModelError(f"{model}: {error.message}", error.code == 429) from error
     except httpx2.HTTPError as error:
         raise ModelError(f"{model} could not be reached: {error}") from error
     reason = response.candidates[0].finish_reason if response.candidates else None

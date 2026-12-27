@@ -22,6 +22,7 @@ def run(monkeypatch, tmp_path, paper, script):
 
     monkeypatch.setattr(cli, "generate", fake)
     monkeypatch.setattr(cli, "fetch_arxiv", lambda _: paper)
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test")
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     monkeypatch.chdir(tmp_path)
 

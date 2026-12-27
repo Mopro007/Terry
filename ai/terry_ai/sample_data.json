@@ -1,0 +1,394 @@
+[
+ {
+  "paper": {
+   "source": "arxiv",
+   "arxivId": "2612.25084",
+   "title": "Pattern Storage and Retrieval in CA3-Inspired Spiking Neural Networks at Reduced Scales",
+   "authors": [
+    "Ribka Tiruneh",
+    "Joseph A. Kilgore",
+    "Gina C. Adam"
+   ],
+   "abstract": "Understanding which features of biological neural circuits are needed for stable memory storage and pattern completion can guide the design of adaptive and energy-efficient artificial neural networks. The hippocampal CA3 region is believed to support associative memory through recurrent excitation, inhibitory regulation, and synaptic plasticity. Although full-scale CA3 models have demonstrated robust cell-assembly formation and retrieval, whether these functions persist in highly reduced networks with severe size and connectivity constraints remains unclear. We investigate associative memory and pattern completion in CA3-inspired spiking neural networks with three cell types, reduced by scale factors of 1:100, 1:1,000 and 1:10,000 and compare them with a full-scale model of 84,053 neurons. We propose a joint optimization of resting activity, firing rates and memory, and use it to tune the network parameters. We evaluate retrieval with a correlation-based reconstruction score. We also report other memory measures precision, recall, and the specificity of recall to the cued assembly. When half of an assembly was cued, the reduced networks completed patterns on held-out random seeds at least as accurately as the full-scale network and almost no cell outside the cued assembly fired. Even when only 30% of the assembly was cued, recall stayed accurate, failing only in cases of severe pattern degradation or insufficient training. One recall in the reduced networks required 51 to 904 times fewer synaptic operations than in the full-scale network, in which most synaptic operations were due to background activity and interneuron types not included in the reduced networks. These results indicate that core CA3-like associative-memory properties can persist under strong structural and activity constraints and motivate compact, biologically grounded approaches to neuromorphic memory.",
+   "url": "https://arxiv.org/abs/2612.25084",
+   "publishedAt": "2026-12-15",
+   "nicheMatch": true
+  },
+  "relevance": 92,
+  "relevanceReason": "Rebuilds a hippocampus memory circuit as a tiny spiking network.",
+  "appeal": 78,
+  "appealReason": "A brain circuit shrunk up to 10,000 times that still completes memories is easy to picture.",
+  "area": "core",
+  "tags": [
+   "hippocampus",
+   "memory models",
+   "spiking networks",
+   "energy efficiency"
+  ],
+  "brief": "Researchers shrank a model of CA3, a memory circuit in the hippocampus, by up to 10,000 times. The small versions still completed a memory from half a cue, about as accurately as the full network, and one recall needed 51 to 904 times fewer synaptic operations.",
+  "script": {
+   "hook": "Scientists shrank a brain memory circuit by up to ten thousand times. And it still remembered.",
+   "body": "That really surprises me.\n\nLet me tell you how it works. Deep in your brain there's a region called the hippocampus. One part of it is believed to help you complete a memory from a fragment. You smell a cake, and suddenly you're back in your grandmother's kitchen.\n\nA team built a full model of that circuit, with about eighty-four thousand neurons. Then they made tiny versions, and gave each one only half of a memory.\n\nThe tiny networks filled in the rest at least as accurately as the full one. And a single recall took between fifty-one and nine hundred times fewer operations.\n\nThere's a limit. If the clue is too damaged, or the training too short, it fails.\n\nBut think about what this means for AI. We keep making models bigger. Maybe the brain's trick isn't size. Maybe it's knowing which parts you really need.",
+   "claims": [
+    {
+     "sentence": "Scientists shrank a brain memory circuit by up to ten thousand times.",
+     "quote": "reduced by scale factors of 1:100, 1:1,000 and 1:10,000 and compare them with a full-scale model of 84,053 neurons"
+    },
+    {
+     "sentence": "One part of it is believed to help you complete a memory from a fragment.",
+     "quote": "The hippocampal CA3 region is believed to support associative memory through recurrent excitation"
+    },
+    {
+     "sentence": "The tiny networks filled in the rest at least as accurately as the full one.",
+     "quote": "the reduced networks completed patterns on held-out random seeds at least as accurately as the full-scale network"
+    },
+    {
+     "sentence": "And a single recall took between fifty-one and nine hundred times fewer operations.",
+     "quote": "One recall in the reduced networks required 51 to 904 times fewer synaptic operations than in the full-scale network"
+    },
+    {
+     "sentence": "If the clue is too damaged, or the training too short, it fails.",
+     "quote": "failing only in cases of severe pattern degradation or insufficient training"
+    }
+   ],
+   "pronunciations": [
+    {
+     "word": "hippocampus",
+     "say_it_like": "hip-uh-KAM-pus"
+    }
+   ],
+   "captions": {
+    "instagram": "They shrank a brain memory circuit up to 10,000 times, and it still completed memories from half a clue.",
+    "instagram_hashtags": [
+     "#neuroscience",
+     "#AI",
+     "#brain",
+     "#research"
+    ],
+    "youtube_title": "A brain circuit 10,000x smaller that still remembers",
+    "youtube_description": "Small spiking networks modeled on the hippocampus complete memories with far fewer operations.",
+    "youtube_hashtags": [
+     "#neuroscience",
+     "#AI",
+     "#shorts"
+    ],
+    "linkedin": "How small can a memory circuit get before it stops working?\n\nA new preprint reduced a model of the hippocampal CA3 region by up to 10,000 times. The small networks still completed patterns from half a cue, with 51 to 904 times fewer synaptic operations per recall.",
+    "linkedin_hashtags": [
+     "#Neuroscience",
+     "#ArtificialIntelligence",
+     "#Research"
+    ]
+   }
+  }
+ },
+ {
+  "paper": {
+   "source": "arxiv",
+   "arxivId": "2612.25948",
+   "title": "Few-Shot Cross-Day Neural Decoding of Attempted Handwriting",
+   "authors": [
+    "Yue Chen",
+    "Menghan Li",
+    "Tatsuo S. Okubo"
+   ],
+   "abstract": "Intracortical brain-computer interfaces (iBCIs) can restore movement and communication, but neural drift can degrade performance across recording sessions and make frequent recalibration burdensome. Conventional approaches jointly train a shared decoder with session-specific input layers, but their effectiveness when only limited calibration data are available for a new session remains unclear. Here, we compare conventional joint training using session-specific input-layer parameters against a two-stage alternative. We evaluate their performance on FALCON H2, a few-shot neural decoding benchmark for attempted handwriting, with data from a single participant and three calibration sentences per held-out session. First, we train a gated recurrent unit (GRU) decoder directly on pooled sessions without session-specific layers. This substantially improves generalization to new sessions, reducing word error rate (WER) after language-model decoding from 26.99% to 12.10% without using calibration labels. We then freeze the backbone and use a variant of Model-Agnostic Meta-Learning (MAML) to optimize the initialization of a compact input aligner for rapid session adaptation. With three calibration sentences, this approach achieves 7.41% WER. Although generalization to other participants and tasks remains to be evaluated in future work, these FALCON H2 findings show that separating backbone training from meta-learned adaptation can improve few-shot neural decoding. Code and model checkpoints are available at https://github.com/CIBR-Okubo-Lab/FALCON_H2.",
+   "url": "https://arxiv.org/abs/2612.25948",
+   "publishedAt": "2026-12-16",
+   "nicheMatch": true
+  },
+  "relevance": 82,
+  "relevanceReason": "Decodes attempted handwriting from brain implants with AI.",
+  "appeal": 84,
+  "appealReason": "Reading imagined handwriting after three practice sentences is surprising and visual.",
+  "area": "bci",
+  "tags": [
+   "handwriting decoding",
+   "brain implants",
+   "neural decoding"
+  ],
+  "brief": "Brain signals drift from day to day, so implants that turn thoughts into text need constant recalibration. This method adapts to a new day with three sentences and gets about 7% of words wrong. It was tested on one participant.",
+  "script": {
+   "hook": "Three sentences. That's all the practice this AI needed to read handwriting from a brain on a new day.",
+   "body": "And it's not reading a hand. It's reading the brain signals of someone trying to write.\n\nHere's the problem. Brain signals drift. Imagine your keyboard moved every key a little bit every night. That's what an implant faces, so it needs recalibration again and again.\n\nSo a team tried something simple. First, they trained one AI on all the days together. Without any new labels, its errors on new days dropped from about twenty-seven percent of words to twelve.\n\nThen they froze that AI, and added a tiny part whose only job is to adapt. Give it three sentences, and it gets about seven percent of words wrong.\n\nNow, let's be honest. This was one participant, and one task. We don't know yet if it works for everyone.\n\nBut I love the idea. Learn the big thing once, then adapt with almost nothing. Isn't that what your brain does every morning?",
+   "claims": [
+    {
+     "sentence": "Three sentences.",
+     "quote": "With three calibration sentences, this approach achieves 7.41% WER"
+    },
+    {
+     "sentence": "Brain signals drift.",
+     "quote": "neural drift can degrade performance across recording sessions and make frequent recalibration burdensome"
+    },
+    {
+     "sentence": "Without any new labels, its errors on new days dropped from about twenty-seven percent of words to twelve.",
+     "quote": "from 26.99% to 12.10% without using calibration labels"
+    },
+    {
+     "sentence": "Then they froze that AI, and added a tiny part whose only job is to adapt.",
+     "quote": "We then freeze the backbone and use a variant of Model-Agnostic Meta-Learning (MAML) to optimize the initialization of a compact input aligner"
+    },
+    {
+     "sentence": "Give it three sentences, and it gets about seven percent of words wrong.",
+     "quote": "With three calibration sentences, this approach achieves 7.41% WER"
+    },
+    {
+     "sentence": "This was one participant, and one task.",
+     "quote": "with data from a single participant and three calibration sentences per held-out session"
+    }
+   ],
+   "pronunciations": [],
+   "captions": {
+    "instagram": "Three sentences of practice, and this AI can read attempted handwriting from brain signals on a new day. One participant so far, but what an idea.",
+    "instagram_hashtags": [
+     "#neuroscience",
+     "#AI",
+     "#brain",
+     "#research"
+    ],
+    "youtube_title": "AI reads handwriting from the brain after 3 sentences",
+    "youtube_description": "Brain signals drift every day. This new method adapts with three sentences. Tested on one participant.",
+    "youtube_hashtags": [
+     "#neuroscience",
+     "#AI",
+     "#shorts"
+    ],
+    "linkedin": "Brain implants that turn attempted handwriting into text lose accuracy as brain signals drift.\n\nA new preprint separates the big shared model from a small part that adapts. With three calibration sentences, about 7% of words were wrong. It covers one participant, so the next question is whether it generalizes.",
+    "linkedin_hashtags": [
+     "#Neuroscience",
+     "#ArtificialIntelligence",
+     "#Research"
+    ]
+   }
+  }
+ },
+ {
+  "paper": {
+   "source": "arxiv",
+   "arxivId": "2612.40014",
+   "title": "Spikes as Needed: Energy-Efficient and Noise-Robust Distributed Neuromorphic Encoding",
+   "authors": [
+    "Yuchen Yuan",
+    "Alberta Dadeboe",
+    "Ramashish Gaurav",
+    "Youzuo Lin",
+    "Yang Yi",
+    "Lei Yang"
+   ],
+   "abstract": "Scientific sensing tasks such as seismic inversion stream raw waveforms from distributed sensor arrays at rates that saturate the wireless uplink of a centralized workflow. A recent hardware-physics co-guided distributed design closes this bandwidth wall by deploying a compact convolutional neural network (CNN) encoder per edge node, but shifts the binding constraint from communication to per-node energy. Shrinking the CNN on a general-purpose edge CPU does not recover the energy budget: sparsity at the algorithm level cuts latency, not watts. Energy proportionality instead requires a primitive whose output is inherently sparse and a substrate whose power scales with that sparsity. We therefore replace the dense CNN encoder with a spiking neural network of leaky integrate-and-fire neurons that fire only at threshold crossings (spikes as needed) on a neuromorphic substrate charging synaptic operations per spike, not per clock tick. On the 10 OpenFWI benchmarks the SNN encoder retains 94.1% of CNN reconstruction quality at 8.5% average firing rate. On an 8-receiver Loihi 2 deployment the chip running the spike-driven stages consumes 17.7 mJ per inference, about 9x below the matched-receiver Raspberry Pi 5 baseline of 162 mJ (31x in dynamic energy alone); with the host-side stem and readout and the host-neurocore link included, the complete node consumes 48 mJ, 3.4x below the Pi 5 node (5.6x in dynamic energy), at a latency well within the acquisition window. Beyond energy, the same LIF membrane attenuates sensor noise before it can reach the spike threshold, so the encoder surpasses the CNN baseline on all 10 datasets under 10 dB sensor noise. The substrate-agnostic decoder admits any CNN/SNN mix, within a few pp of the all-CNN baseline on easy-to-moderate scenes, enabling both gradual migration across the array and per-window mode switching within a node as field conditions evolve.",
+   "url": "https://arxiv.org/abs/2612.40014",
+   "publishedAt": "2026-12-23",
+   "nicheMatch": true
+  },
+  "relevance": 86,
+  "relevanceReason": "Uses spiking neurons on a neuromorphic chip.",
+  "appeal": 70,
+  "appealReason": "A nine-fold energy saving against a small computer is concrete, but the seismic task is niche.",
+  "area": "core",
+  "tags": [
+   "spiking networks",
+   "neuromorphic chips",
+   "energy efficiency"
+  ],
+  "brief": "A spiking network on Intel's Loihi 2 chip encodes seismic sensor data using about 9 times less energy than a Raspberry Pi 5. Its neurons fire only when something crosses a threshold, which also makes it more robust to noise."
+ },
+ {
+  "paper": {
+   "source": "arxiv",
+   "arxivId": "2612.37103",
+   "title": "Simulating Ultrasound Brain Sensing Through the Human Skull: An Open-Source Framework for Wearable BCI Design",
+   "authors": [
+    "Adam Cohen Hillel"
+   ],
+   "abstract": "Functional ultrasound uses changes in cerebral blood flow as an indirect measure of brain activity. Which of these changes could a wearable brain-computer interface detect through the human skull? We present twsim, a simulation framework for comparing headset designs before building a prototype. It combines three-dimensional acoustic simulations in CT-derived anatomy with models of moving blood, tissue motion, receiver electronics and signal processing. Researchers can introduce a known change in local blood echo power and compare receivers on the same signals without repeating the acoustic simulation. We simulated a temple-mounted array in 20 head models using a fluid approximation for bone. In 15 of the 20 models, the filter with the larger standardized response at low motion performed worse at higher motion. When motion rose from 0.30 to 0.45 mm/s with blood scattering unchanged, the baseline receiver produced 38% false alarms. Spatial filtering improved target isolation but raised this rate to 48%. One second of echo calibration reduced false alarms to 5.6% with spatial filtering and 5.3% without it. When motion fell from 0.45 to 0.30 mm/s, the mean false-alarm rate stayed below 1% for all four receivers. A larger rise from 0.30 to 1.00 mm/s produced over 99% false alarms even after calibration. No complete receiver met the 80% mean detection target in five seconds under steady motion. These findings support testing both directions of motion change alongside target sensitivity. Absolute sensitivity in people remains unvalidated.",
+   "url": "https://arxiv.org/abs/2612.37103",
+   "publishedAt": "2026-12-22",
+   "nicheMatch": true
+  },
+  "relevance": 72,
+  "relevanceReason": "Simulates a wearable brain-computer interface that uses ultrasound.",
+  "appeal": 72,
+  "appealReason": "Shows why reading a brain through the skull is hard, with one clear culprit: motion.",
+  "area": "bci",
+  "tags": [
+   "ultrasound",
+   "wearable sensing"
+  ],
+  "brief": "A new open-source simulator tests ultrasound brain sensing through the skull before anyone builds a headset. A small rise in motion caused up to 48% false alarms, and one second of calibration cut that to about 5%. It has not been validated in people."
+ },
+ {
+  "paper": {
+   "source": "arxiv",
+   "arxivId": "2612.37829",
+   "title": "Adapting Pretrained ASR Models for Brain-to-Text Decoding",
+   "authors": [
+    "Joseph T. Costello",
+    "Prateeksunder C. Pinchi",
+    "Matthew S. Willsey"
+   ],
+   "abstract": "Intracortical brain-computer interfaces that transcribe text from neural activity were first introduced by cascading a phoneme decoder with a language model converting phonemes to words. However, in the field of automatic speech recognition (ASR), many decoders transcribe audio using an end-to-end encoder-decoder architecture, in which the encoder produces flexible latent representations that the decoder converts into words. We introduce Whisper-NEURAL, which adapts Whisper, an encoder-decoder ASR model pretrained on 680k hours of audio/text data, using domain adaptation and auxiliary objectives. On two public datasets (T15 and T12), Whisper-NEURAL performed comparably to previously introduced high-performing cascaded architectures. We also show that Whisper-NEURAL can be used as a language model to re-rank sentences to achieve a lower word-error rate (WER). These preliminary results, presented at Neuroscience 2026, support Whisper-NEURAL as a computationally efficient decoding pipeline that does not depend on an intermediate phoneme latent layer.",
+   "url": "https://arxiv.org/abs/2612.37829",
+   "publishedAt": "2026-12-22",
+   "nicheMatch": true
+  },
+  "relevance": 80,
+  "relevanceReason": "Adapts a speech recognition model to read brain signals.",
+  "appeal": 66,
+  "appealReason": "Turning a speech-to-text model into a brain-to-text model is a neat twist.",
+  "area": "bci",
+  "tags": [
+   "speech decoding",
+   "brain implants",
+   "foundation models"
+  ],
+  "brief": "Whisper, an AI trained on 680,000 hours of audio, was adapted to read brain signals instead of sound. It performed about as well as the established systems on two public datasets, with a simpler design. The results are preliminary."
+ },
+ {
+  "paper": {
+   "source": "arxiv",
+   "arxivId": "2612.06375",
+   "title": "Nomi-Mem: Hippocampus-Neocortex-Inspired Sparse-Dense Memory Self-Organization for LLM Agents",
+   "authors": [
+    "Ziyi Shi",
+    "Chenlu Wang",
+    "Junjie Yang",
+    "Xusen Guo",
+    "Yuyan Li",
+    "Yusong Huang",
+    "Xinhu Zheng",
+    "Hongliang Lu",
+    "Hai Yang"
+   ],
+   "abstract": "Memory is essential for LLM agents to retain and reuse information, but reliable associative access remains challenging over extended interactions. Relevant evidence may span temporally distant interactions, yet existing methods often decouple associative memory organization from fine-grained evidence retrieval and therefore miss related information. Inspired by hippocampus-neocortex interactions in human memory, we propose Nomi-Mem, a sparse-dense memory self-organization framework for LLM agents. Within the resulting memory bank, Sparse Attractor (SA) performs associative indexing over topic basins, while Dense Representation (DR) supports fine-grained memory consolidation over candidate chunks. Sparse-to-dense activation and dense-to-sparse calibration close the bidirectional interaction loop, forming a brain-inspired mechanism for memory organization. Experiments on LongMemEval, 2WikiMultiHopQA, and MuSiQue show that Nomi-Mem achieves the best R@5 on all three benchmarks and the best average QA performance with GPT-4.1-mini. Ablations with different retrievers show that SA, DR, and the sparse-dense interaction modules each contribute to performance, supporting self-organization as a practical mechanism for memory retrieval.",
+   "url": "https://arxiv.org/abs/2612.06375",
+   "publishedAt": "2026-12-03",
+   "nicheMatch": true
+  },
+  "relevance": 84,
+  "relevanceReason": "A memory system for AI agents modeled on the hippocampus and neocortex.",
+  "appeal": 60,
+  "appealReason": "Useful for AI builders, though the mechanism takes time to explain.",
+  "area": "core",
+  "tags": [
+   "memory models",
+   "hippocampus",
+   "language models"
+  ],
+  "brief": "Nomi-Mem gives AI agents a two-part memory inspired by how the hippocampus and neocortex work together: one part links topics, the other keeps details. It found the right evidence more often than other methods on three benchmarks."
+ },
+ {
+  "paper": {
+   "source": "arxiv",
+   "arxivId": "2611.29888",
+   "title": "Second-Order Dynamics in Noisy RNNs Produce Exploration and Temporal Compression in Replay",
+   "authors": [
+    "Josue Casco-Rodriguez",
+    "Nanda H. Krishna",
+    "Richard G. Baraniuk"
+   ],
+   "abstract": "Biological neural networks (like the hippocampus) can internally generate \"replay\" resembling stimulus-driven activity. Recent computational models of replay use noisy recurrent neural networks (RNNs) trained to path-integrate. Replay in these networks is described as Langevin sampling, but this theory alone fails to capture the environmental exploration and temporal compression observed in real biological replay. To close this gap, we re-examine spontaneous noisy RNN activity (\"replay\") as Langevin sampling, one timestep at a time, from a time-series distribution resembling lived experiences (unlike previous works which defined sampling as Monte Carlo inference over a static distribution). We provide a normative second-order Langevin sampling framework wherein spike-frequency adaptation drives spatial exploration at the cost of speed, and momentum via dendritic input differentiation drives temporal compression. We numerically verify our framework via simulations of noisy RNNs trained on 2D triangular and T-maze navigation activity, and others trained on place cell activity of synthetic rats. Crucially, we observe that simultaneous adaptation and momentum increases both replay exploration and speed, and provide one of the first accounts for biologically plausible temporal compression in rate-based RNN replay. Our findings encourage experiments into whether dendritic input differentiation, or other mechanisms, may support temporal compression in memory circuits like the hippocampus.",
+   "url": "https://arxiv.org/abs/2611.29888",
+   "publishedAt": "2026-11-23",
+   "nicheMatch": true
+  },
+  "relevance": 80,
+  "relevanceReason": "Explains hippocampal replay with noisy recurrent networks.",
+  "appeal": 52,
+  "appealReason": "Memory replay is fascinating, but the result is theoretical.",
+  "area": "core",
+  "tags": [
+   "sleep and replay",
+   "hippocampus",
+   "memory models"
+  ],
+  "brief": "The brain replays past experiences faster than they happened. This paper shows how two simple ingredients, fatigue and momentum, make artificial networks replay both faster and more adventurously, which earlier theory did not explain."
+ },
+ {
+  "paper": {
+   "source": "arxiv",
+   "arxivId": "2612.38557",
+   "title": "An EEG foundation model trained on 250,000 hours of clinical recordings from a single epilepsy center",
+   "authors": [
+    "Maximilian Kalcher",
+    "Mario Tachikawa",
+    "Murezi Capaul",
+    "Kristina Koenig",
+    "Debora Ledergerber",
+    "Mehmet Fatih Yanik",
+    "Lukas Imbach",
+    "Tena Dubcek"
+   ],
+   "abstract": "Electroencephalography (EEG) is central to diagnosing epilepsy and other neurological diseases, yet laborious to read and only moderately reproducible between experts. Foundation models could ease this burden by learning one representation reusable across many clinical tasks. Existing models, however, are limited in pretraining scale, rely on EEG-specific architectures and are often evaluated on data seen in pretraining. We pretrained a generic hierarchical vision transformer (EPI-250K), without EEG-specific tokenizers, by joint-embedding prediction on about 250,000 hours of clinical EEG from 8,352 patients at one epilepsy center, to our knowledge the largest single-site EEG pretraining corpus. Montages were reduced to six regional averages, each encoded separately and located by scalp coordinates. EPI-300K added 50,000 hours of generated paroxysmal EEG. Both models were evaluated frozen against five open foundation models on 21 public tasks unseen in pretraining. Both models exceeded the strongest comparator REVE in mean balanced accuracy (0.531 and 0.533 vs 0.528), and together had the highest AUROC on 5/9 clinical tasks, most clearly for Parkinson disease (0.802 vs 0.772). EPI-250K retained 93% of full-montage accuracy with one electrode (REVE 90%), and both models encoded less patient identity (0.59 and 0.62 vs 0.92). Generated data improved seizure discrimination (AUROC +0.053, P=0.001) as much as oversampling the real events from which they were generated. A generic transformer pretrained at single-site scale is competitive with specialized multi-site EEG models and generalizes across institutions. Raising the share of rare paroxysmal events in pretraining strengthens their encoding. The representation is a plausible basis for epilepsy diagnosis, seizure annotation and prognosis in neurodegenerative disease. We release the weights, evaluation framework and preprocessing tools.",
+   "url": "https://arxiv.org/abs/2612.38557",
+   "publishedAt": "2026-12-23",
+   "nicheMatch": true
+  },
+  "relevance": 76,
+  "relevanceReason": "A foundation model trained on clinical EEG.",
+  "appeal": 58,
+  "appealReason": "The scale is striking, but the gain over other models is small.",
+  "area": "brain_data",
+  "tags": [
+   "EEG",
+   "foundation models",
+   "epilepsy"
+  ],
+  "brief": "An AI model learned from about 250,000 hours of EEG recordings from 8,352 patients at one epilepsy center. It was slightly better than the strongest open model on average and kept 93% of its accuracy with a single electrode."
+ },
+ {
+  "paper": {
+   "source": "arxiv",
+   "arxivId": "2612.02373",
+   "title": "Cognitive Map as Reference Path Measure: The Hippocampus as a Schrödinger Bridge Sampler",
+   "authors": [
+    "Yuhang He",
+    "Chenyu Wu",
+    "Boyu Pan",
+    "Xiao Zhang",
+    "Dingzhou Cai",
+    "Fang Fang",
+    "Si Wu"
+   ],
+   "abstract": "A cognitive map enables animals to recall past journeys, plan future routes, and imagine unexperienced paths. How a single neural circuit generates such diverse sequential experiences from learned knowledge remains a fundamental open question. We propose that a cognitive map defines a reference path measure, a probability distribution over sequence spaces, and that the hippocampus constructs goal-directed episodes by solving a Schrödinger bridge problem under endpoint constraints. In this framework, present cues and terminal evidence modulate sequence generation through a continuation field that evaluates path reachability to target outcomes. We demonstrate that this computation is naturally realized by hippocampal circuit dynamics: recurrent relaxation computes the continuation field, dendritic gain modulates assembly transitions, and inhibitory competition governs event completion. Furthermore, offline replay supplies internal endpoint expectations, enabling contrastive calibration of boundary representations against waking experience. Across network simulations and large-scale hippocampal electrophysiological recordings (HC-3, HC-11, and DANDI 000978), our model recovers exact path laws, reveals reusable temporal structure, accurately predicts complete-event trajectories and durations under boundary conditioning, and accounts for experience-dependent shifts in sleep replay. This work unifies attractor dynamics with conditional generative modeling, providing a shared computational foundation for memory retrieval, prospective planning, and offline consolidation.",
+   "url": "https://arxiv.org/abs/2612.02373",
+   "publishedAt": "2026-12-01",
+   "nicheMatch": true
+  },
+  "relevance": 78,
+  "relevanceReason": "A mathematical theory of how the hippocampus builds sequences.",
+  "appeal": 46,
+  "appealReason": "Deep, but hard to explain in a minute.",
+  "area": "core",
+  "tags": [
+   "hippocampus",
+   "navigation",
+   "memory models"
+  ],
+  "brief": "A new theory describes how one brain circuit can recall past journeys, plan routes and imagine new ones. It treats the hippocampus as a sampler that finds likely paths between two points, and it matches several large recordings."
+ },
+ {
+  "paper": {
+   "source": "arxiv",
+   "arxivId": "2612.37822",
+   "title": "On Unifying Biophysical Neuronal Dynamics, Predictive Coding, and Thousand Brains Theory for Neuromorphic Systems",
+   "authors": [
+    "Rafiad Sadat Shahir",
+    "Md. Golam Rabiul Alam"
+   ],
+   "abstract": "Neuromorphic computing seeks to reduce the costs of computation and data transfer in artificial intelligence by leveraging biological principles such as neuronal dynamics, local learning mechanisms, and parallel network architectures. However, many existing learning approaches for neuromorphic neural networks rely on simplified neuronal models, surrogate gradient approximations, or non-local error propagation mechanisms. The study introduces an exploratory brain-inspired neural architecture that unifies Hodgkin-Huxley neuronal dynamics, synaptic transmission kinetics, predictive coding, and a multi-column architecture inspired by the Thousand Brains Theory. Information is represented through continuous synaptic state variables, while synaptic weights are updated using layer-local prediction energies. By computing gradients through the discretized neuronal and synaptic dynamics, the proposed approach avoids the need for surrogate gradient approximations of spike-threshold functions. Simulations of individual neurons and neuron pairs demonstrate characteristic neuronal excitability and conductance based synaptic transmission. The framework is further evaluated on classification problems using both single-column and multi-column configurations, demonstrating its ability to learn across different network architectures. These results offer an initial proof of principle for integrating biophysically grounded neuronal dynamics, predictive coding based learning, and multi-column organization within a unified computational framework.",
+   "url": "https://arxiv.org/abs/2612.37822",
+   "publishedAt": "2026-12-22",
+   "nicheMatch": true
+  },
+  "relevance": 83,
+  "relevanceReason": "Combines realistic neurons, predictive coding and the Thousand Brains Theory.",
+  "appeal": 40,
+  "appealReason": "An early proof of principle with little to show yet.",
+  "area": "core",
+  "tags": [
+   "predictive coding",
+   "cortical columns",
+   "neuromorphic chips"
+  ],
+  "brief": "This early study combines realistic neuron models, predictive coding and the Thousand Brains Theory in one learning system. It learns without a common mathematical shortcut, but it is only a first proof of principle."
+ }
+]

@@ -7,9 +7,7 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-from dotenv import load_dotenv
-
-from . import prompts, report
+from . import config, prompts, report  # config loads the .env file
 from .papers import Paper, PaperError, fetch_arxiv, read_pdf
 from .providers import ModelError, Usage, generate, has_gemini_key
 from .schemas import Brief, Review, Script
@@ -52,6 +50,8 @@ def compare(paper: Paper, models: list[str], output: Path) -> tuple[Script, str,
 
 
 def run_script(args: argparse.Namespace) -> None:
+    if config.sample_mode():
+        raise ModelError("This command needs an AI key. Add ANTHROPIC_API_KEY to the .env file.")
     models = [args.model] + ([args.compare] if args.compare else [])
     if args.compare == args.model:
         raise ModelError("Choose two different models to compare.")
@@ -129,7 +129,6 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main() -> None:
-    load_dotenv(Path.cwd() / ".env")
     args = build_parser().parse_args()
     try:
         args.run(args)

@@ -1,6 +1,42 @@
 """The shapes the models must return."""
 
+from typing import Literal
+
 from pydantic import BaseModel, Field
+
+# The fixed list behind the Trends tab. Free tags would never add up over weeks.
+TAGS = [
+    "spiking networks", "neuromorphic chips", "energy efficiency", "memory models", "hippocampus",
+    "predictive coding", "attention", "reinforcement learning", "dopamine and reward", "continual learning",
+    "plasticity", "sleep and replay", "dendrites", "cortical columns", "navigation", "embodied AI",
+    "world models", "language models", "vision", "hearing", "touch", "motor control", "speech decoding",
+    "handwriting decoding", "neural decoding", "brain implants", "wearable sensing", "EEG", "fMRI",
+    "ultrasound", "electrophysiology", "connectome", "brain simulation", "foundation models", "epilepsy",
+    "mental health", "neurodegeneration", "sleep", "consciousness", "learning rules",
+]  # fmt: skip
+
+
+class Rating(BaseModel):
+    number: int = Field(description="The number of the paper in the list")
+    relevance: int = Field(description="0 to 100, from the relevance rubric")
+    relevance_reason: str = Field(description="One short sentence")
+    area: Literal["core", "bci", "brain_data", "other"]
+    appeal: int = Field(description="0 to 100, from the four video questions")
+    appeal_reason: str = Field(description="One short sentence")
+    tags: list[str] = Field(description="One to four tags from the allowed list")
+
+
+class Ratings(BaseModel):
+    papers: list[Rating]
+
+
+class NumberedBrief(BaseModel):
+    number: int = Field(description="The number of the paper in the list")
+    brief: str = Field(description="Two or three plain sentences: what was found and why it matters")
+
+
+class Briefs(BaseModel):
+    papers: list[NumberedBrief]
 
 
 class Brief(BaseModel):

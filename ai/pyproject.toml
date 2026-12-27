@@ -5,11 +5,13 @@ description = "Terry's Python side: turns research papers into sourced one-minut
 requires-python = ">=3.12"
 dependencies = [
   "anthropic>=2.25,<3",
+  "fastapi>=0.169,<1",
   "google-genai>=3.12,<4",
   "httpx2>=2.18,<3",
   "pydantic>=2.14,<3",
   "pypdf>=7.4,<8",
   "python-dotenv>=1.1,<2",
+  "uvicorn>=0.58,<1",
 ]
 
 [project.scripts]

@@ -1,15 +1,19 @@
 """Fetch a paper from arXiv, or read one from a local PDF."""
 
 import io
+import logging
 import re
 import time
 import xml.etree.ElementTree as ET
+from collections import OrderedDict
 from dataclasses import dataclass
 from pathlib import Path
 
 import httpx2
 from pypdf import PdfReader
 from pypdf.errors import PyPdfError
+
+log = logging.getLogger(__name__)
 
 # arXiv asks automated clients to use this host, one request every 3 seconds.
 ARXIV = "https://export.arxiv.org"
@@ -31,6 +35,7 @@ class Paper:
     abstract: str
     text: str
     url: str
+    full_text: bool = True
 
 
 def parse_arxiv_id(value: str) -> str:
@@ -82,6 +87,39 @@ def fetch_arxiv(value: str) -> Paper:
     except httpx2.HTTPError as error:
         raise PaperError(f"arXiv could not be reached: {error}") from error
     return Paper(arxiv_id, title, authors, abstract, pdf_text(pdf.content), f"https://arxiv.org/abs/{arxiv_id}")
+
+
+OPEN_LICENSES = ("cc_by", "cc0", "cc-by", "cc-0")
+_cache: OrderedDict[str, Paper] = OrderedDict()
+CACHE_SIZE = 6  # the paper chat asks for the same paper many times; free servers have little memory
+
+
+def load(saved: dict) -> Paper:
+    """Get the text of a paper Terry has saved. Falls back to the abstract, and says so."""
+    key = saved.get("arxivId") or saved.get("doi") or saved["title"]
+    if key in _cache:
+        _cache.move_to_end(key)
+        return _cache[key]
+    paper = Paper(
+        key, saved["title"], saved.get("authors", []), saved["abstract"], saved["abstract"], saved.get("url", ""), False
+    )
+    pdf_url = None
+    if saved.get("arxivId"):
+        pdf_url = f"{ARXIV}/pdf/{parse_arxiv_id(saved['arxivId'])}"
+    elif saved.get("source") == "biorxiv" and (saved.get("license") or "").lower().startswith(OPEN_LICENSES):
+        pdf_url = f"https://www.biorxiv.org/content/{saved['doi']}.full.pdf"
+    if pdf_url:
+        try:
+            response = httpx2.get(pdf_url, timeout=60, follow_redirects=True)
+            response.raise_for_status()
+            paper.text, paper.full_text = pdf_text(response.content), True
+        except (httpx2.HTTPError, PaperError) as error:
+            log.warning("No full text for %s: %s", key, error)
+            return paper  # not cached, so the next call tries again
+    _cache[key] = paper
+    while len(_cache) > CACHE_SIZE:
+        _cache.popitem(last=False)
+    return paper
 
 
 def read_pdf(path: Path) -> Paper:
