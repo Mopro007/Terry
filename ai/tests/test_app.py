@@ -178,3 +178,14 @@ def test_closed_license_uses_the_abstract():
     saved = {"doi": "10.1/x", "source": "biorxiv", "license": "cc_no", "title": "T", "abstract": "The abstract."}
     loaded = load(saved)
     assert isinstance(loaded, Paper) and loaded.text == "The abstract." and not loaded.full_text
+
+
+def test_huggingface_reads_every_page():
+    def answer(request):
+        page = int(request.url.params["p"])
+        ids = range(100) if page == 0 else range(100, 103)
+        paper = {"title": "Spiking neural network", "summary": "S.", "upvotes": 1}
+        return httpx2.Response(200, json=[{"paper": {"id": str(i), **paper}} for i in ids])
+
+    client = httpx2.Client(transport=httpx2.MockTransport(answer))
+    assert len(sources.huggingface(client, 1, sources.KEYWORDS)) == 103
