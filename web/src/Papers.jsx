@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { patch, post, useData } from './api.js'
-import { AREAS, attempt, Band, Close, day, Dialog, Loading, PARTS, PartsBar, Problem, Rate, STATUS, toast } from './ui.jsx'
+import { AREAS, attempt, Band, Close, day, Dialog, Dot, Loading, Mark, PARTS, Parts, Problem, Rate, spike, STATUS, toast } from './ui.jsx'
 
 const MAX_COMPARE = 3
 
@@ -54,17 +54,18 @@ export default function Papers({ version, onOpen, onSettings }) {
         sub={data?.run ? `${all.length} ${all.length === 1 ? 'paper' : 'papers'} from the run on ${day(data.run.startedAt, { weekday: 'long', day: 'numeric', month: 'long' })}` : 'New research, ranked for your videos'}
         onSettings={onSettings}
       >
-        {all.length ? <Trace papers={all} onOpen={onOpen} /> : undefined}
+        {all.length ? <Trace papers={all} area={area} onOpen={onOpen} /> : undefined}
       </Band>
       <div className="wrap">
         <RunState loaded={Boolean(runs.data)} run={latest} onStart={start} />
         {error && <Problem error={error} onRetry={reload} />}
         {!data && !error && <Loading />}
         {data?.run && (
-          <div className="stack">
+          <div className="filters">
             <div className="chips" role="group" aria-label="Part of the niche">
               {[['all', 'All'], ...Object.entries(AREAS)].map(([key, name]) => (
                 <button key={key} aria-pressed={area === key} onClick={() => setArea(key)}>
+                  {key !== 'all' && <Dot area={key} />}
                   {name}
                 </button>
               ))}
@@ -87,16 +88,19 @@ export default function Papers({ version, onOpen, onSettings }) {
         {list.map((p) => (
           <article className="paper" key={p.id}>
             <div className="num">{p.total}</div>
+            <h3>
+              <button onClick={() => onOpen(p.id)}>{p.title}</button>
+            </h3>
+            <Parts parts={p.parts} weights={data.weights} />
             <div className="body">
-              <h3>
-                <button onClick={() => onOpen(p.id)}>{p.title}</button>
-              </h3>
-              <PartsBar parts={p.parts} weights={data.weights} />
               <p>{p.brief}</p>
-              <p className="soft sm">
+              <p className="tags">
+                <Dot area={p.area} />
                 {p.rising && <b className="rising">Rising again. </b>}
                 {[AREAS[p.area], ...p.tags].filter(Boolean).join(', ')}. Preprint.
               </p>
+            </div>
+            <div className="acts">
               <div className="row sp">
                 <Rate value={p.rating} onRate={(n) => rate(p, n)} />
                 <label className="pick">
@@ -105,11 +109,11 @@ export default function Papers({ version, onOpen, onSettings }) {
                 </label>
               </div>
               <div className="row">
-                <button className="pri" onClick={() => onOpen(p.id)}>
+                <button className="sec" onClick={() => onOpen(p.id)}>
                   Open paper
                 </button>
-                {p.script === 'writing' && <span className="sm soft">Script: being written</span>}
-                {STATUS[p.script] && <span className="sm soft">Script: {STATUS[p.script].toLowerCase()}</span>}
+                {p.script === 'writing' && <span className="state">Script: being written</span>}
+                {STATUS[p.script] && <span className="state">Script: {STATUS[p.script].toLowerCase()}</span>}
               </div>
             </div>
           </article>
@@ -117,15 +121,6 @@ export default function Papers({ version, onOpen, onSettings }) {
         {data?.run && !list.length && (
           <p className="empty">
             {all.length ? 'No papers in this part of the niche. Choose All to see the full list.' : 'This run found no new papers in your niche.'}
-          </p>
-        )}
-        {list.length > 0 && (
-          <p className="soft sm key">
-            {PARTS.filter(([key]) => data.weights[key] > 0).map(([key, name]) => (
-              <span key={key}>
-                <i className={`p-${key}`} /> {name}
-              </span>
-            ))}
           </p>
         )}
       </div>
@@ -173,10 +168,13 @@ function RunState({ loaded, run, onStart }) {
   }
   if (run.status === 'running') {
     return (
-      <div className="box run" role="status">
-        <h3>Looking for new papers</h3>
-        <p>{run.progress}.</p>
-        {run.error && <p className="sm soft">Trying again: {run.error}</p>}
+      <div className="box run row nowrap" role="status">
+        <Mark />
+        <div>
+          <h3>Looking for new papers</h3>
+          <p className="soft">{run.progress}</p>
+          {run.error && <p className="sm soft">Trying again: {run.error}</p>}
+        </div>
       </div>
     )
   }
@@ -198,8 +196,8 @@ function RunState({ loaded, run, onStart }) {
   return null
 }
 
-/** The scores drawn as nerve spikes: the taller the spike, the higher the score. */
-function Trace({ papers, onOpen }) {
+/** The scores drawn as nerve spikes: the taller the spike, the higher the score. The colour is the part of the niche. */
+function Trace({ papers, area, onOpen }) {
   const ref = useRef()
   const [{ width, height }, setSize] = useState({ width: 0, height: 0 })
   useLayoutEffect(() => {
@@ -207,44 +205,53 @@ function Trace({ papers, onOpen }) {
     observer.observe(ref.current)
     return () => observer.disconnect()
   }, [])
-  const base = height - 26
-  const step = width / papers.length
-  const y = (score) => base - (Math.max(0, score - 40) / 60) * (base - 26)
-  let line = `M0 ${base}`
-  papers.forEach((p, i) => {
-    const x = step * (i + 0.5)
-    const u = Math.min(step / 2, 44)
-    line += `L${x - u * 0.72} ${base}q${u * 0.16} -9 ${u * 0.32} 0L${x - u * 0.2} ${base + 5}L${x} ${y(p.total)}L${x + u * 0.2} ${base + 16}L${x + u * 0.36} ${base}q${u * 0.2} -14 ${u * 0.36} 0`
-  })
+  const left = 32
+  const base = height - 28
+  const step = (width - left) / papers.length
+  const y = (score) => base - (Math.max(0, score - 40) / 60) * (base - 12)
   return (
-    <svg id="trace" ref={ref} viewBox={`0 0 ${width || 1} ${height || 1}`} role="group" aria-label="Papers by virality score">
-      {width > 0 && (
-        <>
-          <path d={`${line}L${width} ${base}`} fill="none" stroke="var(--blue)" strokeWidth="3" strokeLinejoin="round" strokeLinecap="round" />
-          {papers.map((p, i) => (
-            <g
-              key={p.id}
-              className="hit"
-              role="button"
-              tabIndex="0"
-              aria-label={`Score ${p.total}: ${p.title}`}
-              onClick={() => onOpen(p.id)}
-              onKeyDown={(e) => {
-                if (e.key !== 'Enter' && e.key !== ' ') return
-                e.preventDefault()
-                onOpen(p.id)
-              }}
-            >
-              <title>{p.title}</title>
-              <rect x={step * i} y="0" width={step} height={height} fill="transparent" />
-              <text x={step * (i + 0.5)} y={y(p.total) - 8}>
-                {p.total}
-              </text>
-            </g>
-          ))}
-        </>
-      )}
-    </svg>
+    <div className="scope">
+      <p>Virality score</p>
+      <svg id="trace" ref={ref} viewBox={`0 0 ${width || 1} ${height || 1}`} role="group" aria-label="Papers by virality score">
+        {width > 0 && (
+          <>
+            {[100, 80, 60, 40].map((score) => (
+              <g key={score}>
+                <path className={score === 40 ? 'base' : 'grid'} d={`M${left} ${y(score)}H${width}`} />
+                <text className="axis" x="4" y={y(score) + 4}>
+                  {score}
+                </text>
+              </g>
+            ))}
+            {papers.map((p, i) => {
+              const x = left + step * (i + 0.5)
+              return (
+                <g
+                  key={p.id}
+                  className={`hit a-${p.area} ${area === 'all' || p.area === area ? '' : 'dim'}`}
+                  role="button"
+                  tabIndex="0"
+                  aria-label={`Score ${p.total}: ${p.title}`}
+                  onClick={() => onOpen(p.id)}
+                  onKeyDown={(e) => {
+                    if (e.key !== 'Enter' && e.key !== ' ') return
+                    e.preventDefault()
+                    onOpen(p.id)
+                  }}
+                >
+                  <title>{p.title}</title>
+                  <rect x={left + step * i} y="0" width={step} height={height} />
+                  <path className="spike" d={spike(x, base, y(p.total), Math.min(step / 2, 56))} />
+                  <text className="value" x={x} y={y(p.total) - 8}>
+                    {p.total}
+                  </text>
+                </g>
+              )
+            })}
+          </>
+        )}
+      </svg>
+    </div>
   )
 }
 

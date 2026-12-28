@@ -11,17 +11,36 @@ export const length = (text) => `${words(text)} words, about ${seconds(text)} se
 export const spoken = (script) => `${script.hook}\n\n${script.body}`
 export const day = (date, options = { day: 'numeric', month: 'long' }) => new Intl.DateTimeFormat('en-GB', options).format(new Date(date))
 
+// Icons from Lucide (https://lucide.dev), ISC License.
 const ICONS = {
-  papers: 'M5 4h11l3 3v13H5zM8.5 11h7M8.5 15h7',
-  scripts: 'M4 20l1-4L16 5l3 3L8 19zM14 7l3 3',
-  teleprompter: 'M3 7h12v10H3zM15 11l6-3v8l-6-3',
-  trends: 'M3 17l5-6 4 3 8-9M15 5h5v5',
-  settings: 'M4 7h9M17 7h3M4 17h3M11 17h9M13 7a2 2 0 104 0a2 2 0 10-4 0M7 17a2 2 0 104 0a2 2 0 10-4 0',
-  close: 'M6 6l12 12M18 6L6 18',
+  papers: 'M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2zM14 2v5a1 1 0 0 0 1 1h5M10 9H8M16 13H8M16 17H8',
+  scripts: 'M13 21h8M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z',
+  teleprompter: 'm16 13 5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5M4 6h10a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z',
+  trends: 'M16 7h6v6M22 7l-8.5 8.5-5-5L2 17',
+  settings: 'M10 5H3M12 19H3M14 3v4M16 17v4M21 12h-9M21 19h-5M21 5h-7M8 10v4M8 12H3',
+  close: 'M18 6 6 18M6 6l12 12',
+  minus: 'M5 12h14',
+  plus: 'M5 12h14M12 5v14',
+  back: 'M12 6a2 2 0 0 0-3.414-1.414l-6 6a2 2 0 0 0 0 2.828l6 6A2 2 0 0 0 12 18zM22 6a2 2 0 0 0-3.414-1.414l-6 6a2 2 0 0 0 0 2.828l6 6A2 2 0 0 0 22 18z',
+  restart: 'M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8M3 3v5h5',
+  check: 'M20 6 9 17l-5-5',
 }
-export const Icon = ({ name }) => (
-  <svg className="ic" viewBox="0 0 24 24" aria-hidden="true">
+export const Icon = ({ name, className = '' }) => (
+  <svg className={`ic ${className}`} viewBox="0 0 24 24" aria-hidden="true">
     <path d={ICONS[name]} />
+  </svg>
+)
+
+/** One nerve spike, `half` wide on each side: a slow rise, the peak, the dip below the resting line, and the recovery. */
+export const spike = (x, base, peak, half) => {
+  const h = base - peak
+  const at = (dx, y) => `${(x + dx * half).toFixed(1)} ${y.toFixed(1)}`
+  return `M${at(-1, base)}C${at(-0.6, base)} ${at(-0.4, base - h * 0.03)} ${at(-0.28, base - h * 0.14)}C${at(-0.16, base - h * 0.3)} ${at(-0.1, peak)} ${at(0, peak)}C${at(0.12, peak)} ${at(0.14, base + h * 0.13)} ${at(0.32, base + h * 0.13)}C${at(0.5, base + h * 0.13)} ${at(0.6, base)} ${at(1, base)}`
+}
+/** Terry's mark is that same spike. */
+export const Mark = () => (
+  <svg className="mark" viewBox="0 0 24 24" aria-hidden="true">
+    <path d={spike(11, 18, 3, 10)} />
   </svg>
 )
 
@@ -97,7 +116,7 @@ export function Band({ title, sub, onSettings, children }) {
           <Icon name="settings" />
         </button>
       </div>
-      {children ?? <div className="gap" />}
+      {children}
     </header>
   )
 }
@@ -124,11 +143,13 @@ export const Loading = () => (
 export const Rate = ({ value, onRate }) => (
   <div className="rate" role="group" aria-label="Your rating">
     <span className="soft sm">Your rating</span>
-    {[1, 2, 3, 4, 5].map((n) => (
-      <button key={n} className={value >= n ? 'on' : ''} aria-pressed={value === n} aria-label={`${n} of 5`} onClick={() => onRate(value === n ? 0 : n)}>
-        <b>{n}</b>
-      </button>
-    ))}
+    <div>
+      {[1, 2, 3, 4, 5].map((n) => (
+        <button key={n} className={value >= n ? 'on' : ''} aria-pressed={value === n} aria-label={`${n} of 5`} onClick={() => onRate(value === n ? 0 : n)}>
+          {n}
+        </button>
+      ))}
+    </div>
   </div>
 )
 
@@ -140,17 +161,18 @@ export const PARTS = [
 ]
 export const usedParts = (parts, weights) => PARTS.filter(([key]) => weights[key] > 0 && parts[key] !== null)
 
-export function PartsBar({ parts, weights }) {
-  const used = usedParts(parts, weights)
-  const sum = used.reduce((n, [key]) => n + weights[key], 0)
-  return (
-    <div className="parts" role="img" aria-label={used.map(([key, name]) => `${name} ${parts[key]}`).join(', ')}>
-      {used.map(([key]) => (
-        <i key={key} className={`p-${key}`} style={{ width: `${(weights[key] * parts[key]) / sum}%` }} />
-      ))}
-    </div>
-  )
-}
+export const Parts = ({ parts, weights }) => (
+  <dl className="parts">
+    {usedParts(parts, weights).map(([key, name]) => (
+      <div key={key}>
+        <dt>{name}</dt>
+        <dd>{parts[key]}</dd>
+      </div>
+    ))}
+  </dl>
+)
+
+export const Dot = ({ area }) => <i className={`dot a-${area}`} aria-hidden="true" />
 
 export async function copy(text) {
   try {

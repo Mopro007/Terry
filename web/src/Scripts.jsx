@@ -39,22 +39,27 @@ export default function Scripts({ version, onOpen, onSettings }) {
         {data && !groups.length && <p>No scripts yet. Open a paper and choose Write script.</p>}
         {groups.map(([name, list]) => (
           <section className="grp" key={name}>
-            <h2>{name}</h2>
+            <h2>
+              {name}
+              <span className="count">{list.length}</span>
+            </h2>
             {list.map((s) => (
               <div className="item" key={s.id}>
-                <h3>{s.title}</h3>
-                {working(s) && <p className="soft">Terry is working on it.</p>}
-                {s.job?.error && <p className="warn sm">{s.job.error}</p>}
-                {s.status === 'pick' && <p className="soft">The model names stay hidden until you choose.</p>}
-                {s.hook && s.status !== 'pick' && (
-                  <>
-                    <p>{s.hook}</p>
-                    <p className="soft sm">
-                      {length(spoken(s))}. {author(s)}
-                    </p>
-                    {s.status === 'draft' && openClaims(s) > 0 && <p className="warn sm">{claimCount(openClaims(s))} to check</p>}
-                  </>
-                )}
+                <div>
+                  <h3>{s.title}</h3>
+                  {working(s) && <p className="soft">Terry is working on it.</p>}
+                  {s.job?.error && <p className="warn sm">{s.job.error}</p>}
+                  {s.status === 'pick' && <p className="soft">The model names stay hidden until you choose.</p>}
+                  {s.hook && s.status !== 'pick' && (
+                    <>
+                      <p>{s.hook}</p>
+                      <p className="soft sm">
+                        {length(spoken(s))}. {author(s)}
+                      </p>
+                      {s.status === 'draft' && openClaims(s) > 0 && <p className="warn sm">{claimCount(openClaims(s))} to check</p>}
+                    </>
+                  )}
+                </div>
                 <div className="row">
                   {s.status === 'none' && (
                     <button className="sec" onClick={() => open(s)}>

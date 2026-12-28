@@ -9,6 +9,7 @@ export default function Trends({ onSettings }) {
   const enough = data?.runs >= 4
   const title = enough && topics[0]?.change > 0 ? `${capital(topics[0].name)}: rising fastest` : 'Trends'
   const max = Math.max(...topics.flatMap((t) => t.counts), 1)
+  const [lead, rest] = enough ? [topics[0], topics.slice(1)] : [null, topics]
   return (
     <>
       <Band title={title} sub="Papers in your niche each week, before Terry picks the top ones" onSettings={onSettings} />
@@ -20,30 +21,57 @@ export default function Trends({ onSettings }) {
             Trends need about four weekly runs. You have {data.runs} so far.
           </p>
         )}
-        <div className="trend">
-          {topics.map(({ name, counts, change }) => (
-            <div key={name}>
-              <div className="row sp">
-                <h3>{capital(name)}</h3>
-                {enough && <span className={`sm ${change > 0 ? 'rising' : 'soft'}`}>{change > 0 ? 'Rising' : change < 0 ? 'Falling' : 'Steady'}</span>}
-              </div>
-              <div className="cols" role="img" aria-label={`${name}, papers a week: ${counts.join(', ')}`}>
-                {counts.map((n, i) => (
-                  <i key={i} style={{ height: `${(n / max) * 100}%` }} title={`${n} papers`} />
-                ))}
-              </div>
-              <div className="row sp soft sm">
-                <span>{day(data.from, { day: 'numeric', month: 'short' })}</span>
-                <span>
-                  <b>{counts.at(-1)}</b> this week
-                </span>
-              </div>
-            </div>
-          ))}
-        </div>
+        {lead && <Topic {...lead} max={max} enough className="top-topic" from={data.from} />}
+        {rest.length > 0 && (
+          <section className="topics">
+            <p className="soft sm since">Papers a week since {day(data.from)}</p>
+            {rest.map((topic) => (
+              <Topic key={topic.name} {...topic} max={max} enough={enough} className="topic" />
+            ))}
+          </section>
+        )}
         {data && <Videos {...data} />}
       </div>
     </>
+  )
+}
+
+function Topic({ name, counts, change, max, enough, className, from }) {
+  const state = enough && <span className={`sm ${change > 0 ? 'rising' : 'soft'}`}>{change > 0 ? 'Rising' : change < 0 ? 'Falling' : 'Steady'}</span>
+  const bars = (
+    <div className="cols" role="img" aria-label={`${name}, papers a week: ${counts.join(', ')}`}>
+      {counts.map((n, i) => (
+        <i key={i} style={{ height: `${(n / max) * 100}%` }} title={`${n} papers`} />
+      ))}
+    </div>
+  )
+  const now = (
+    <span className="soft sm">
+      <b>{counts.at(-1)}</b> this week
+    </span>
+  )
+  if (!from) {
+    return (
+      <div className={className}>
+        <h3>{capital(name)}</h3>
+        {bars}
+        {now}
+        {state}
+      </div>
+    )
+  }
+  return (
+    <div className={className}>
+      <div className="row sp">
+        <h3>{capital(name)}</h3>
+        {state}
+      </div>
+      {bars}
+      <div className="row sp soft sm">
+        <span>{day(from, { day: 'numeric', month: 'short' })}</span>
+        {now}
+      </div>
+    </div>
   )
 }
 
@@ -67,7 +95,10 @@ function Videos({ videos, videosNeeded }) {
     <section className="videos stack">
       <h2>Score and views of your {videos.length} videos</h2>
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Each dot is a video: its score from left to right, and its views from bottom to top">
-        <path d={`M${L} 8V${H - B}H${W - 12}`} />
+        {[25, 50, 75, 100].map((s) => (
+          <path key={s} d={`M${x(s)} 8V${H - B}`} />
+        ))}
+        <path className="axis" d={`M${L} 8V${H - B}H${W - 12}`} />
         {[0, 25, 50, 75, 100].map((s) => (
           <text key={s} x={x(s)} y={H - 12} textAnchor="middle">
             {s}
