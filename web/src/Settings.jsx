@@ -63,12 +63,12 @@ function Keys({ ai }) {
     <section>
       <h3>AI keys</h3>
       {ai.reachable ? (
-        <ul className="plain">
+        <ul className="plain keys">
           <li>
-            Claude: <b>{ai.claude ? 'connected' : 'no key yet'}</b>
+            Claude <b>{ai.claude ? 'connected' : 'no key yet'}</b>
           </li>
           <li>
-            Gemini: <b>{ai.gemini ? 'connected' : 'no key, optional'}</b>
+            Gemini <b>{ai.gemini ? 'connected' : 'no key, optional'}</b>
           </li>
         </ul>
       ) : (
@@ -132,9 +132,9 @@ function Form({ s, save, onRun }) {
       <section>
         <h3>What makes a high score</h3>
         {PARTS.map(([key, name]) => (
-          <label key={key} className="field">
+          <label key={key} className="field weight">
             <span>
-              {name}: <b>{weights[key]}</b>
+              {name} <b>{weights[key]}</b>
             </span>
             <input
               type="range" min="0" max="60" step="5" value={weights[key]}

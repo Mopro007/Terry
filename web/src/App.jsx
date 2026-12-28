@@ -9,7 +9,7 @@ import Scripts from './Scripts.jsx'
 import Settings from './Settings.jsx'
 import Teleprompter from './Teleprompter.jsx'
 import Trends from './Trends.jsx'
-import { Icon, Toast } from './ui.jsx'
+import { Icon, Mark, Toast } from './ui.jsx'
 
 const RecordTest = lazy(() => import('./RecordTest.jsx'))
 const TABS = [
@@ -130,7 +130,10 @@ function SignedIn({ session, onSignOut }) {
         </main>
       </div>
       <nav aria-label="Main">
-        <h2 className="brand">Terry</h2>
+        <h2 className="brand">
+          <Mark />
+          Terry
+        </h2>
         {TABS.map(([to, icon, name]) => (
           <NavLink key={to} to={to} end>
             <Icon name={icon} />

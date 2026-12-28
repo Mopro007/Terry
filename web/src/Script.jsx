@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { patch, post } from './api.js'
-import { attempt, copy, day, length, spoken, STATUS, toast } from './ui.jsx'
+import { attempt, copy, day, Icon, length, spoken, STATUS, toast } from './ui.jsx'
 
 const JOBS = {
   writing: { write: 'Reading the paper and writing', compare: 'Two models are reading the paper and writing', rewrite: 'Writing the new version' },
@@ -315,7 +315,8 @@ const fixAll = (issues) =>
   `Fix only these problems and leave the rest as it is.\n${issues.map((i) => `- "${i.sentence}": ${i.problem} ${i.fix}`).join('\n')}`.slice(0, 1000)
 
 const Claim = ({ sentence, quote, problem, edited }) => (
-  <div className="claim">
+  <div className="claim checked">
+    <Icon name={edited || problem ? 'close' : 'check'} className={edited || problem ? 'bad' : ''} />
     <b>{sentence}</b>
     {edited ? (
       <span className="warn">You changed or removed this sentence, so it is no longer checked.</span>

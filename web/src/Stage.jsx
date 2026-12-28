@@ -313,7 +313,7 @@ export default function Stage({ title, text, onClose, onFilmed, onTake }) {
           hidden={!live}
           aria-label="Script. Tap to pause or continue"
           onClick={() => phase !== 'countdown' && !scroll.atEnd() && scroll.setMoving(!scroll.moving)}
-          style={{ width: `${look.width}%`, height: scroll.height, top: TOP[look.position], background: `rgb(26 13 22 / ${look.shade / 100})` }}
+          style={{ width: `${look.width}%`, height: scroll.height, top: TOP[look.position], background: `rgb(11 11 12 / ${look.shade / 100})` }}
         >
           <div
             className="roll"
@@ -363,11 +363,12 @@ export default function Stage({ title, text, onClose, onFilmed, onTake }) {
                 </div>
               )}
               {recording && !scroll.moving && scroll.atEnd() && <p className="center">Press the red button when you are done.</p>}
-              <div className="row controls">
-                <button aria-label="Slower" className="big-sign" onClick={() => wpm(-10)}>
-                  −
+              <div className="controls">
+                <button aria-label="Slower" className="round" onClick={() => wpm(-10)}>
+                  <Icon name="minus" />
                 </button>
-                <button className="sm" onClick={scroll.back}>
+                <button className="side" onClick={scroll.back}>
+                  <Icon name="back" />
                   Back a sentence
                 </button>
                 {phase === 'countdown' ? (
@@ -379,11 +380,12 @@ export default function Stage({ title, text, onClose, onFilmed, onTake }) {
                     <i />
                   </button>
                 )}
-                <button className="sm" onClick={scroll.restart}>
+                <button className="side" onClick={scroll.restart}>
+                  <Icon name="restart" />
                   Start over
                 </button>
-                <button aria-label="Faster" className="big-sign" onClick={() => wpm(10)}>
-                  +
+                <button aria-label="Faster" className="round" onClick={() => wpm(10)}>
+                  <Icon name="plus" />
                 </button>
               </div>
             </>
@@ -475,10 +477,10 @@ function Options({ look, change, text, onDone }) {
     <>
       <div className="opts">
         <div className="row">
-          <button className="pri" onClick={() => change(PRESETS.phone)}>
+          <button className="sec" onClick={() => change(PRESETS.phone)}>
             Phone preset
           </button>
-          <button className="pri" onClick={() => change(PRESETS.laptop)}>
+          <button className="sec" onClick={() => change(PRESETS.laptop)}>
             Laptop preset
           </button>
         </div>

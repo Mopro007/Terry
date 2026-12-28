@@ -2,7 +2,7 @@ import { useNavigate } from 'react-router'
 import { patch, post, useData } from './api.js'
 import Chat from './Chat.jsx'
 import Script, { WriteBox } from './Script.jsx'
-import { AREAS, attempt, Close, day, Dialog, Loading, Problem, Rate, toast, usedParts } from './ui.jsx'
+import { AREAS, attempt, Close, day, Dialog, Dot, Loading, Problem, Rate, toast, usedParts } from './ui.jsx'
 
 const PANES = [
   ['brief', 'Brief'],
@@ -43,8 +43,9 @@ export default function PaperDialog({ id, pane, onPane, onClose }) {
           <div className="row top-row">
             <div>
               {paper && (
-                <p className="sm">
-                  {AREAS[paper.area] ?? 'Other'}. Score {paper.total}.
+                <p className="state">
+                  <Dot area={paper.area} />
+                  {AREAS[paper.area] ?? 'Other'}, score {paper.total}
                 </p>
               )}
               <h2>{paper?.title ?? 'Paper'}</h2>
@@ -102,15 +103,18 @@ function Brief({ paper, settings, onRate }) {
           <div key={key}>
             {name}
             <span>
-              <i className={`p-${key}`} style={{ width: `${paper.parts[key]}%` }} />
+              <i style={{ width: `${paper.parts[key]}%` }} />
             </span>
             <b>{paper.parts[key]}</b>
           </div>
         ))}
       </div>
-      <p>
-        <b>Why this score.</b> {paper.appealReason} {paper.relevanceReason}
-      </p>
+      <div className="about">
+        <h3>Why this score</h3>
+        <p>
+          {paper.appealReason} {paper.relevanceReason}
+        </p>
+      </div>
       <p className="soft sm">
         {paper.authors.join(', ')}
         {paper.moreAuthors > 0 && ` and ${paper.moreAuthors} more`}. {paper.publishedAt && `${day(paper.publishedAt, { day: 'numeric', month: 'long', year: 'numeric' })}. `}

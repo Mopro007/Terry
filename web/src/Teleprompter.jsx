@@ -33,21 +33,27 @@ function List({ scripts, error, reload, onSettings, onFilmed, offline }) {
       <div className="wrap">
         {error && !scripts && <Problem error={error} onRetry={reload} />}
         {!scripts && !error && <Loading />}
-        {ready?.map((s) => (
-          <div className="item" key={s.id}>
-            <h3>{s.title}</h3>
-            <p>{s.hook}</p>
-            <p className="soft sm">
-              {length(spoken(s))}
-              {s.status === 'filmed' && '. Already filmed'}.
-            </p>
-            <div className="row">
-              <button className="pri" onClick={() => setParams({ script: s.id })}>
-                Record this script
-              </button>
-            </div>
+        {ready?.length > 0 && (
+          <div className="cues">
+            {ready.map((s) => (
+              <article className="cue" key={s.id}>
+                <p className="plate">{s.hook}</p>
+                <div className="stack">
+                  <h3>{s.title}</h3>
+                  <p className="soft sm">
+                    {length(spoken(s))}
+                    {s.status === 'filmed' && ', already filmed'}
+                  </p>
+                </div>
+                <div>
+                  <button className={s.status === 'filmed' ? 'sec' : 'pri'} onClick={() => setParams({ script: s.id })}>
+                    Record this script
+                  </button>
+                </div>
+              </article>
+            ))}
           </div>
-        ))}
+        )}
         {ready && !ready.length && (
           <div className="stack">
             <p>{offline ? 'No approved scripts are saved on this device.' : 'No approved scripts yet. Approve one in Scripts and it appears here.'}</p>
