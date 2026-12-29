@@ -38,9 +38,15 @@ export const spike = (x, base, peak, half) => {
   return `M${at(-1, base)}C${at(-0.6, base)} ${at(-0.4, base - h * 0.03)} ${at(-0.28, base - h * 0.14)}C${at(-0.16, base - h * 0.3)} ${at(-0.1, peak)} ${at(0, peak)}C${at(0.12, peak)} ${at(0.14, base + h * 0.13)} ${at(0.32, base + h * 0.13)}C${at(0.5, base + h * 0.13)} ${at(0.6, base)} ${at(1, base)}`
 }
 /** Terry's mark is that same spike. */
+/** Terry's face: level eyes behind tilted glasses. The app icon is the same drawing. */
 export const Mark = () => (
   <svg className="mark" viewBox="0 0 24 24" aria-hidden="true">
-    <path d={spike(11, 18, 3, 10)} />
+    <g transform="rotate(-8 12 12)">
+      <circle cx="6.5" cy="12" r="4.5" />
+      <circle cx="17.5" cy="12" r="4.5" />
+      <path d="M11 11.4q1-.8 2 0" />
+    </g>
+    <path d="M7 12.4v.2M17.8 11.4v.2" strokeWidth="3.2" />
   </svg>
 )
 
