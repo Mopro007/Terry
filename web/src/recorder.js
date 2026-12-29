@@ -4,6 +4,9 @@
 const FORMATS = ['video/mp4;codecs=avc1.640028,mp4a.40.2', 'video/mp4;codecs=avc1.42E01F,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm']
 const VIDEO_BITS = 10_000_000
 const AUDIO_BITS = 160_000
+// Safari loses the picture of an MP4 after about 15 seconds, while the sound goes on, unless it hands
+// over the video in small parts: https://bugs.webkit.org/show_bug.cgi?id=315091
+const PART = 1000 // milliseconds
 
 export const canRecord = () => Boolean(navigator.mediaDevices?.getUserMedia && window.MediaRecorder)
 export const pickFormat = () => FORMATS.find((f) => MediaRecorder.isTypeSupported(f)) ?? ''
@@ -40,7 +43,7 @@ export function record(stream) {
   recorder.ondataavailable = (event) => event.data.size && chunks.push(event.data)
   recorder.onerror = (event) => (failure = event.error)
   const ended = new Promise((resolve) => (recorder.onstop = resolve))
-  recorder.start()
+  recorder.start(PART)
   return {
     ended,
     async stop() {

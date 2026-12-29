@@ -28,6 +28,7 @@ export default function Editor({ file, title, scripts, onSaved, onClose }) {
   const [fixing, setFixing] = useState(false)
   const [result, setResult] = useState(null)
   const [saved, setSaved] = useState(false)
+  const [problem, setProblem] = useState('') // why the video was not made
   const job = useRef()
   const url = useMemo(() => URL.createObjectURL(file), [file])
   useEffect(() => () => URL.revokeObjectURL(url), [url])
@@ -92,6 +93,7 @@ export default function Editor({ file, title, scripts, onSaved, onClose }) {
   const make = async () => {
     const signal = begin()
     setFixing(false)
+    setProblem('')
     setPhase('making')
     setStep({ name: 'Making your video', share: 0 })
     let last = 0
@@ -111,7 +113,7 @@ export default function Editor({ file, title, scripts, onSaved, onClose }) {
     } catch (error) {
       if (signal.aborted) return
       console.error(error)
-      toast(`The video was not made. ${error.message}`)
+      setProblem(`The video was not made. ${error.message}`)
       setPhase('ready')
     }
   }
@@ -132,7 +134,7 @@ export default function Editor({ file, title, scripts, onSaved, onClose }) {
       <div className="stage cutter">
         <div className="top">
           <Close onClick={onClose} label="Close the editor" />
-          <span>{phase === 'done' ? 'Your edited video' : 'Edit video'}</span>
+          <span>{phase === 'done' ? 'Edited video' : 'Edit video'}</span>
           <span className="x" aria-hidden="true" />
         </div>
         <div className="screen">
@@ -143,7 +145,7 @@ export default function Editor({ file, title, scripts, onSaved, onClose }) {
             <>
               <p role="status">{step.name}</p>
               <progress value={step.share} aria-label={step.name} />
-              <p className="sm">Keep Terry open until this is done.</p>
+              <p className="sm">{phase === 'making' ? 'Keep Terry open. When this is done, you can save the video.' : 'Keep Terry open until this is done.'}</p>
             </>
           )}
           {phase === 'failed' && (
@@ -170,9 +172,10 @@ export default function Editor({ file, title, scripts, onSaved, onClose }) {
                 />
               )}
               {deaf && <p className="sm">{deaf}</p>}
+              {problem && <p role="alert">{problem}</p>}
               <div className="row">
                 <button className="pri" onClick={make}>
-                  Make video
+                  Save edited video
                 </button>
                 {captions.length > 0 && options.captions && (
                   <button className="sec" onClick={() => setFixing(true)}>
@@ -185,13 +188,15 @@ export default function Editor({ file, title, scripts, onSaved, onClose }) {
                   </button>
                 )}
               </div>
+              <p className="sm">This is a preview. Terry makes the video first, then you save it to your device.</p>
             </>
           )}
           {phase === 'done' && (
             <>
+              <p role="status">{saved ? 'Saved.' : 'Your edited video is ready. Tap once more to save it.'}</p>
               <div className="row">
                 <button className="pri" onClick={() => save(result.file)}>
-                  {saved ? 'Save again' : 'Save edited video'}
+                  {saved ? 'Save again' : 'Save to this device'}
                 </button>
                 <button className="txt" onClick={() => setPhase('ready')}>
                   Change something
