@@ -223,6 +223,18 @@ section.grp{margin-bottom:40px}.grp h2{font-size:20px;line-height:24px;margin-bo
 .opts label{display:grid;grid-template-columns:112px 1fr 44px;gap:12px;align-items:center;font-size:15px;line-height:20px}.opts b{text-align:end;font-weight:500}
 .opts select{grid-column:2/4;background-color:#262628;border-color:#5c5c62}.opts input{accent-color:#ededed}
 
+/* Video editor. It lies over the teleprompter, so it is dark too. */
+#edit{background:#0b0b0c;color:#ededed;color-scheme:dark;animation:none}
+.cutter{display:grid;grid-template-rows:auto minmax(0,1fr) auto}
+.cutter .top{position:static}
+.cutter .screen{position:relative;min-height:0}.cutter .screen>*{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}.cutter canvas{pointer-events:none}
+.cutter .ctl{position:static}
+.cutter progress{width:100%;height:6px;appearance:none;border:0;border-radius:3px;overflow:hidden;background:#2c2c2f}
+.cutter progress::-webkit-progress-bar{background:#2c2c2f}.cutter progress::-webkit-progress-value{background:#ededed}.cutter progress::-moz-progress-bar{background:#ededed}
+.words{max-height:34vh;overflow-y:auto;display:grid;gap:8px}.words input{width:100%;background:#262628;border-color:#5c5c62;color:#ededed}
+.left-take{margin-bottom:20px}.edit-saved{margin-top:32px;padding-top:24px;border-top:1px solid var(--line)}
+.sr{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden;clip-path:inset(50%)}label.button:focus-within{outline:2px solid currentColor;outline-offset:2px}
+
 @media(max-width:899px){.hide{display:none!important}.dh{padding-top:max(16px,env(safe-area-inset-top))}}
 @media(min-width:900px){
   .app{padding-left:248px}

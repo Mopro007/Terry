@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import { Navigate, NavLink, Route, Routes, useSearchParams } from 'react-router'
 import { get } from './api.js'
+import { dropDraft } from './edit/draft.js'
 import Login from './Login.jsx'
 import { clearSaved, savedScripts } from './offline.js'
 import PaperDialog from './PaperDialog.jsx'
@@ -79,6 +80,7 @@ function Terry() {
       session={session}
       onSignOut={() => {
         clearSaved()
+        dropDraft()
         load()
       }}
     />

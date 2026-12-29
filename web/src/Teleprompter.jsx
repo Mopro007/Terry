@@ -1,9 +1,12 @@
-import { useEffect } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { patch, useData } from './api.js'
+import { draft, dropDraft } from './edit/draft.js'
 import { keepScripts } from './offline.js'
 import Stage from './Stage.jsx'
 import { attempt, Band, length, Loading, Problem, spoken, toast } from './ui.jsx'
+
+const Editor = lazy(() => import('./Editor.jsx'))
 
 export default function Teleprompter(props) {
   return props.offline ? <List {...props} scripts={props.offline} /> : <Online {...props} />
@@ -27,12 +30,31 @@ function List({ scripts, error, reload, onSettings, onFilmed, offline }) {
   const [params, setParams] = useSearchParams()
   const ready = scripts?.filter((s) => ['approved', 'filmed'].includes(s.status)).sort((a, b) => a.status.localeCompare(b.status))
   const current = scripts?.find((s) => s.id === params.get('script') && s.hook)
+  const [left, setLeft] = useState(null) // a take from last time that was not saved
+  const [video, setVideo] = useState(null)
+  useEffect(() => {
+    if (!current && !video) draft().then(setLeft)
+  }, [current, video])
+  const texts = ready?.map(spoken) ?? []
   return (
     <>
       <Band title="Teleprompter" sub="Pick a script and it opens over your camera" onSettings={onSettings} />
       <div className="wrap">
         {error && !scripts && <Problem error={error} onRetry={reload} />}
         {!scripts && !error && <Loading />}
+        {left && !current && (
+          <div className="box stack left-take">
+            <p>A video from last time is not saved yet: {left.title}</p>
+            <div className="row">
+              <button className="pri" onClick={() => setVideo({ ...left, scripts: [left.text], left: true })}>
+                Open it
+              </button>
+              <button className="txt" onClick={() => dropDraft().then(() => setLeft(null))}>
+                Delete it
+              </button>
+            </div>
+          </div>
+        )}
         {ready?.length > 0 && (
           <div className="cues">
             {ready.map((s) => (
@@ -66,7 +88,31 @@ function List({ scripts, error, reload, onSettings, onFilmed, offline }) {
             )}
           </div>
         )}
+        {scripts && (
+          <div className="stack edit-saved">
+            <h3>Edit a video you already have</h3>
+            <p className="soft sm">Terry cuts the silences and adds captions. It happens on this device, and nothing is uploaded.</p>
+            <div>
+              <label className="sec button">
+                Choose a video
+                <input
+                  type="file" accept="video/*" className="sr"
+                  onChange={(e) => {
+                    const [file] = e.target.files
+                    e.target.value = ''
+                    if (file) setVideo({ file, title: file.name.replace(/\.\w+$/, ''), scripts: texts })
+                  }}
+                />
+              </label>
+            </div>
+          </div>
+        )}
       </div>
+      {video && (
+        <Suspense>
+          <Editor {...video} onSaved={() => video.left && dropDraft()} onClose={() => setVideo(null)} />
+        </Suspense>
+      )}
       {current && (
         <Stage
           title={current.title}
