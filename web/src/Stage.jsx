@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { dropDraft, keepDraft } from './edit/draft.js'
 import { cameraProblem, isSideways, keepAwake, openCamera, record, redraw, saveVideo, stopStream, toFile, videoSize } from './recorder.js'
 import { Close, Dialog, Icon, seconds, toast, words } from './ui.jsx'
 
+const Editor = lazy(() => import('./Editor.jsx'))
 const KEY = 'terry:teleprompter'
 const LOOK = { font: 'Instrument Sans Variable', align: 'left', marker: true, caps: false, bold: true, mirror: false, wpm: 150, shape: 'vertical', repair: 'auto' }
 const PRESETS = {
@@ -170,6 +172,7 @@ export default function Stage({ title, text, onClose, onFilmed, onTake }) {
   const [shown, setShown] = useState(0)
   const [leaving, setLeaving] = useState(false)
   const [recording, setRecording] = useState(false)
+  const [editing, setEditing] = useState(false)
   const timer = useRef()
 
   useEffect(() => keepAwake(), [])
@@ -196,6 +199,7 @@ export default function Stage({ title, text, onClose, onFilmed, onTake }) {
     try {
       const take = await camera.stop()
       const file = toFile(take.blob, title)
+      keepDraft({ file, title, text })
       const url = URL.createObjectURL(file)
       setTakes((list) => {
         const next = [...list, { file, url, saved: false }]
@@ -257,12 +261,22 @@ export default function Stage({ title, text, onClose, onFilmed, onTake }) {
     setPhase('ready')
     camera.open()
   }
+  const markSaved = () => setTakes((list) => list.map((t, i) => (i === shown ? { ...t, saved: true } : t)))
   const save = async () => {
     try {
-      if (await saveVideo(takes[shown].file)) setTakes((list) => list.map((t, i) => (i === shown ? { ...t, saved: true } : t)))
+      if (await saveVideo(takes[shown].file)) markSaved()
     } catch {
       toast('Saving did not work. Try again.')
     }
+  }
+  const edit = () => {
+    keepDraft({ file: takes[shown].file, title, text }) // editing needs much memory, and a phone may close the page
+    setEditing(true)
+  }
+  const leave = () => {
+    takes.forEach((t) => URL.revokeObjectURL(t.url))
+    dropDraft()
+    onClose()
   }
   const close = async () => {
     if (recording) return finish()
@@ -271,8 +285,7 @@ export default function Stage({ title, text, onClose, onFilmed, onTake }) {
       setPhase('review')
       return setLeaving(true)
     }
-    takes.forEach((t) => URL.revokeObjectURL(t.url))
-    onClose()
+    leave()
   }
 
   const live = phase !== 'review' && phase !== 'saving'
@@ -285,7 +298,7 @@ export default function Stage({ title, text, onClose, onFilmed, onTake }) {
     <Dialog id="rec" label="Teleprompter" onClose={close}>
       <div className="stage">
         <video className={`cam ${live ? '' : 'hidden'}`} ref={camera.video} muted playsInline autoPlay />
-        {phase === 'review' && takes[shown] && <video className="take" key={takes[shown].url} src={takes[shown].url} controls playsInline />}
+        {phase === 'review' && takes[shown] && !editing && <video className="take" key={takes[shown].url} src={takes[shown].url} controls playsInline />}
         <div className="top">
           <Close onClick={close} label={recording ? 'Stop recording' : 'Close teleprompter'} />
           {live && (
@@ -341,12 +354,11 @@ export default function Stage({ title, text, onClose, onFilmed, onTake }) {
           {phase === 'saving' && <p role="status">Preparing your video</p>}
           {phase === 'review' && (
             <Review
-              takes={takes} shown={shown} onShow={setShown} onSave={save} onAgain={again} leaving={leaving}
+              takes={takes} shown={shown} onShow={setShown} onSave={save} onEdit={edit} onAgain={again} leaving={leaving}
               onStay={() => setLeaving(false)} onLeave={close}
               onFilmed={onFilmed && (() => {
                 onFilmed()
-                takes.forEach((t) => URL.revokeObjectURL(t.url))
-                onClose()
+                leave()
               })}
             />
           )}
@@ -392,11 +404,16 @@ export default function Stage({ title, text, onClose, onFilmed, onTake }) {
           )}
         </div>
       </div>
+      {editing && (
+        <Suspense>
+          <Editor file={takes[shown].file} title={title} scripts={[text]} onSaved={markSaved} onClose={() => setEditing(false)} />
+        </Suspense>
+      )}
     </Dialog>
   )
 }
 
-function Review({ takes, shown, onShow, onSave, onFilmed, onAgain, leaving, onStay, onLeave }) {
+function Review({ takes, shown, onShow, onSave, onEdit, onFilmed, onAgain, leaving, onStay, onLeave }) {
   if (leaving) {
     return (
       <>
@@ -427,12 +444,22 @@ function Review({ takes, shown, onShow, onSave, onFilmed, onAgain, leaving, onSt
         </div>
       )}
       <div className="row">
-        <button className={saved && onFilmed ? 'sec' : 'pri'} onClick={onSave}>
+        {!saved && (
+          <button className="pri" onClick={onEdit}>
+            Edit video
+          </button>
+        )}
+        <button className="sec" onClick={onSave}>
           {saved ? 'Save again' : 'Save video'}
         </button>
         {saved && onFilmed && (
           <button className="pri" onClick={onFilmed}>
             Mark as filmed
+          </button>
+        )}
+        {saved && (
+          <button className="txt" onClick={onEdit}>
+            Edit video
           </button>
         )}
         <button className="txt" onClick={onAgain}>

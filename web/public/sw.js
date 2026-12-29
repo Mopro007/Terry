@@ -20,7 +20,7 @@ self.addEventListener('install', (event) => event.waitUntil(saveApp().then(() =>
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then((names) => Promise.all(names.filter((n) => n !== CACHE).map((n) => caches.delete(n)))).then(() => self.clients.claim()),
+    caches.keys().then((names) => Promise.all(names.filter((n) => n.startsWith('terry-app-') && n !== CACHE).map((n) => caches.delete(n)))).then(() => self.clients.claim()),
   )
 })
 

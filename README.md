@@ -36,7 +36,7 @@ On an iPhone, open Terry in Safari, then **Share > Add to Home Screen**. To chec
 phone or laptop ──> terry-web (Express, React, MongoDB) <──> terry-ai (Python, FastAPI) ──> Claude, Gemini, arXiv, …
 ```
 
-- `web/`: the React app. `Stage.jsx` is the teleprompter, and `recorder.js` holds the camera code.
+- `web/`: the React app. `Stage.jsx` is the teleprompter, and `recorder.js` holds the camera code. `Editor.jsx` and `edit/` cut silences and add captions on the phone itself, with WebCodecs ([Mediabunny](https://mediabunny.dev)) and a small Whisper model, so the server never sees a video.
 - `server/`: Express. Only this service touches the database. `runs.js` decides each step of the weekly run, and `scoring.js` holds the virality score.
 - `ai/`: the Python service, [described here](ai/README.md). It keeps nothing, so a run that stops halfway continues from the last saved step.
 
@@ -44,7 +44,7 @@ phone or laptop ──> terry-web (Express, React, MongoDB) <──> terry-ai (P
 
 ```bash
 npm run dev             # reloads on every change, at http://localhost:5173
-npm test                # server tests, against a real MongoDB
+npm test                # server tests, against a real MongoDB, and video editing tests
 cd ai && uv run pytest  # Python tests
 npm run reset-password  # stop Terry first if you use the local database
 ```
