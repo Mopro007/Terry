@@ -34,19 +34,21 @@ def read(data: bytes, title: str, abstract: str) -> dict:
             raise PaperError(f"The PDF cannot be read: {error}") from error
         try:
             page = pdf[0]
+            wide, high = page.get_size()
             left, bottom, right, top = page.get_cropbox()
+            if abs(right - left - wide) > 1 or abs(top - bottom - high) > 1:
+                left = bottom = 0  # PDFium answers with US Letter when the page takes its size from the document
             if page.get_rotation():
                 raise PaperError("The first page is turned.")
-            image = page.render(scale=WIDTH / (right - left)).to_pil().convert("RGB")
+            image = page.render(scale=WIDTH / wide).to_pil().convert("RGB")
             letters, places = _letters(page.get_textpage())
         finally:
             pdf.close()
 
     def lines(wanted: str, share: float) -> list[Box]:
         boxes = [places[i] for i in find(letters, plain(wanted), share)]
-        wide, high = right - left, top - bottom
         return [
-            [(x1 - left) / wide, (top - y2) / high, (x2 - x1) / wide, (y2 - y1) / high]
+            [(x1 - left) / wide, (bottom + high - y2) / high, (x2 - x1) / wide, (y2 - y1) / high]
             for x1, y1, x2, y2 in into_lines(boxes)
         ]
 
