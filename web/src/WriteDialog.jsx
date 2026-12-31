@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Close, Dialog } from './ui.jsx'
+import { Close, Dialog, Edge } from './ui.jsx'
 import './write.css'
 
 const OWN = 'own'
@@ -58,6 +58,7 @@ export default function WriteDialog({ settings, script, onWrite, onClose }) {
             </div>
             <Close onClick={onClose} />
           </div>
+          <Edge />
         </div>
         <div className="db stack">
           <div className="styles" role="radiogroup" aria-label="Style">
@@ -130,7 +131,7 @@ function Choice({ name, about, checked, onChoose, children }) {
       <label>
         <input type="radio" name="style" checked={checked} onChange={onChoose} />
         <span>
-          <b>{name}</b>
+          <b className="name">{name}</b>
           <span className="soft sm">{about}</span>
         </span>
       </label>

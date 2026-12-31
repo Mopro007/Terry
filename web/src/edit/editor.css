@@ -1,15 +1,99 @@
-/* Layout of the video editor's tools. Colors and controls come from styles.css. */
-.cutter .tools,.cutter .styles{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
-.cutter .tools{margin-inline:-16px;padding-inline:16px}
-.cutter .tools button,.cutter .styles button{flex:none}
-/* A long tool scrolls by itself, so the video and the save button stay in view. */
-.cutter .tool{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;grid-auto-rows:max-content;max-height:32vh;overflow-y:auto}
-.cutter .styles button{display:grid;gap:4px;justify-items:center;padding:6px 6px 4px}
-.cutter .styles canvas{width:84px;height:60px;border-radius:6px;display:block}
-.cutter .player .num{white-space:nowrap}
-.cutter .player input{display:block}
-.cutter .marks{position:relative;height:4px}
-.cutter .marks i{position:absolute;inset-block:0;border-radius:2px;background:currentColor;opacity:.6}
-.cutter .scene{flex-wrap:wrap}
-.cutter .scene .txt{flex:1;text-align:start}
-.cutter .scene p{flex-basis:100%}
+/*
+  The video editor. Design: https://www.figma.com/design/F3y228H7cdxKpCIc1USVFf (page "3 Video editor").
+  From top to bottom: close and save, the video, its timeline, the open tool, all tools.
+  Yellow means: this changes your video, or: this is what you picked. Colors come from styles.css.
+*/
+.cutter{height:100%;display:grid;grid-template:"bar" auto "screen" minmax(0,1fr) "line" auto "panel" auto "problem" auto "tools" auto/minmax(0,1fr);background:var(--bg);color:var(--ink)}
+.cutter .wide{width:100%}
+.cutter .bar{grid-area:bar;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:max(8px,env(safe-area-inset-top)) 12px 8px 4px}
+.cutter .bar .pri{justify-self:end;padding-inline:22px}
+
+/* The video */
+.cutter .screen{grid-area:screen;position:relative;min-height:0;margin:0 16px}
+.cutter .screen>:is(video,canvas){position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.cutter .screen canvas{pointer-events:none}
+.start{position:absolute;inset:0;margin:auto;width:84px;height:84px;border-radius:50%;background:var(--hi);color:var(--on-hi);display:grid;place-items:center;pointer-events:none;animation:grow .35s var(--ease)}
+.start .ic{width:36px;height:36px;fill:currentColor;translate:3px 0}
+.busy-now{position:absolute;inset:0;display:grid;align-content:center;justify-items:center;gap:12px;padding:24px;text-align:center;font-size:21px;line-height:28px;background:rgb(22 20 58/.88);animation:fade .4s}
+.busy-now .terry{width:112px;height:112px}.busy-now .num{font-size:72px;line-height:72px;font-weight:400}
+.busy-now progress{width:min(260px,80%);height:8px;margin-top:4px;appearance:none;border:0;border-radius:3px;overflow:hidden;background:var(--line)}
+.busy-now progress::-webkit-progress-bar{background:var(--line)}.busy-now progress::-webkit-progress-value{background:var(--hi);transition:width .3s}.busy-now progress::-moz-progress-bar{background:var(--hi)}
+/* No share is known yet: a highlighter runs along the bar */
+.busy-now progress:not([value]){background:linear-gradient(var(--hi),var(--hi)) 0 0/35% 100% no-repeat var(--line);animation:along 1.2s ease-in-out infinite alternate}.busy-now progress:not([value])::-webkit-progress-bar{background:none}
+@keyframes along{to{background-position:100% 0}}
+
+/* The timeline */
+.line{grid-area:line;display:grid;grid-template-columns:52px minmax(0,1fr);gap:14px;align-items:start;padding:16px 16px 14px;animation:rise .4s var(--ease)}
+.line .play{width:52px;height:52px;margin-top:2px;padding:0;border-radius:50%;background:var(--hi);color:var(--on-hi);display:grid;place-items:center}.line .play .ic{fill:currentColor}
+.track{position:relative;padding-bottom:14px;border-radius:4px}
+.track .strip{display:block;width:100%;height:56px}.track .strip.full{animation:fade .6s}
+.track .now{position:absolute;top:-6px;bottom:0;width:3px;margin-left:-1.5px;border-radius:2px;background:var(--ink);box-shadow:0 0 0 1px var(--bg);pointer-events:none}
+.track .now::before{content:"";position:absolute;left:50%;top:-4px;width:11px;height:11px;translate:-50%;border-radius:50%;background:var(--ink)}
+/* The slider lies over the pictures. It is as much wider as its thumb, so the touch lands on the right moment. */
+.track input[type=range]{position:absolute;inset:-6px -12px 0;width:calc(100% + 24px);height:calc(100% + 6px);opacity:0;touch-action:pan-y}
+.track:has(:focus-visible){outline:2px solid var(--ink);outline-offset:6px}
+.track .joint{position:absolute;top:21px;width:14px;height:14px;margin-left:-7px;rotate:45deg;background:var(--hi);border:2px solid var(--bg);border-radius:3px;animation:fade .4s}
+.marks{position:absolute;inset:auto 0 3px;height:8px}
+.marks i{position:absolute;inset-block:0;border-radius:2px;background:var(--hi);transform-origin:0;animation:fill .5s var(--ease)}
+.marks .paper-mark{background:none;box-shadow:inset 0 0 0 1.5px var(--hi)}
+.music-mark{position:absolute;inset:auto 0 -3px;height:3px;border-radius:2px;background:var(--hi)}
+
+/* All tools */
+.tools{grid-area:tools;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(64px,1fr);overflow-x:auto;scrollbar-width:none;padding:0 6px max(10px,env(safe-area-inset-bottom));border-top:1px solid var(--line);animation:rise .4s .05s var(--ease) backwards}
+.tools button{position:relative;display:grid;justify-items:center;gap:0;padding:8px 0 4px;border-radius:0;font-size:14px;line-height:18px;white-space:nowrap}
+.tools small{font-size:13px;line-height:16px;color:var(--soft);font-variant-numeric:lining-nums tabular-nums}
+.tools .ic{box-sizing:content-box;padding:5px 11px;margin-bottom:4px;border-radius:6px;transition:background-color .25s var(--ease),color .25s var(--ease)}
+.tools .on .ic{background:var(--hi);color:var(--on-hi)}
+.tools button::before{content:"";position:absolute;inset:0 8px auto;height:3px;background:var(--hi);transform:scaleX(0);transition:transform .3s var(--ease)}
+.tools [aria-expanded=true]::before{transform:none}.tools [aria-expanded=true] span{font-weight:700}
+
+/* The open tool */
+.panel{grid-area:panel;display:grid;gap:14px;grid-auto-rows:max-content;max-height:min(346px,37.5dvh);overflow-y:auto;overscroll-behavior:contain;padding:12px 16px 18px;background:var(--raised);animation:rise .35s var(--ease)}
+.panel .x{margin:-4px -10px -4px 0}.panel .x:hover .ic{transform:none!important}
+.panel .sec{background:none}
+.problem{grid-area:problem;padding:10px 16px}
+.tiles{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px}.tiles.three{grid-auto-flow:row;grid-auto-rows:1fr;grid-template-columns:repeat(3,minmax(0,1fr))}
+.tiles button{display:grid;justify-items:center;align-content:center;gap:8px;padding:12px 4px 8px;font-size:16px;line-height:20px;box-shadow:inset 0 0 0 1px var(--edge)}
+.tiles [aria-pressed=true]{background:linear-gradient(var(--hi),var(--hi)) 0 0/100% 100% no-repeat;color:var(--on-hi);font-weight:700;box-shadow:none;animation:sweep .4s var(--ease)}
+@media(hover:hover){.tiles button:not([aria-pressed=true]):hover{box-shadow:inset 0 0 0 1px var(--ink)}}
+.lengths{display:flex;align-items:baseline;flex-wrap:wrap;gap:0 14px}.lengths .num{font-size:44px;line-height:48px;font-weight:400}
+.lengths s{color:var(--soft);text-decoration-thickness:2px;text-decoration-color:var(--hi)}.lengths b{animation:rise .35s var(--ease)}
+.quiet{display:flex;align-items:center;gap:3px;height:24px}.quiet i{width:3px;border-radius:2px;background:currentColor}.quiet .dot-gap{height:3px}
+/* A small phone that shows where something goes */
+.mini{position:relative;width:26px;height:42px;border:1.5px solid currentColor;border-radius:5px;overflow:hidden}
+.mini i{position:absolute;background:currentColor}
+.mini.lower i{inset:auto 4px 9px;height:5px;border-radius:1px}.mini.middle i{inset:17px 4px auto;height:5px;border-radius:1px}
+.mini.split i{inset:0 0 50%}.mini.full i{inset:0}.mini.over i{inset:4px 4px 21px;border-radius:2px}.mini.none i{left:50%;top:-4px;height:50px;width:1.5px;rotate:32deg}
+/* Two pictures and how one becomes the other */
+.join{position:relative;width:54px;height:32px;border-radius:4px;overflow:hidden;box-shadow:inset 0 0 0 1.5px currentColor}
+.join i{position:absolute;inset:0;background:currentColor;opacity:.25}.join i+i{opacity:1;inset-inline-start:50%}
+:is(.join.smooth,.join.zoom,.join.slide,.join.flash,.join.auto) i+i{inset:0;animation:2.4s var(--ease) infinite alternate}
+.join.smooth i+i{animation-name:j-smooth}.join.zoom i+i{animation-name:j-zoom}.join.slide i+i{animation-name:j-slide}.join.flash i+i{animation-name:j-flash;animation-timing-function:steps(1)}.join.auto i+i{animation:j-slide 2.4s var(--ease) infinite alternate,j-smooth 2.4s 1.2s ease infinite alternate}
+@keyframes j-smooth{0%,30%{opacity:0}70%,to{opacity:.9}}@keyframes j-zoom{0%,30%{transform:scale(0)}70%,to{transform:none}}@keyframes j-slide{0%,30%{transform:translateX(100%)}70%,to{transform:none}}@keyframes j-flash{0%,44%{opacity:0}45%{opacity:1}55%,to{opacity:.4}}
+.looks{display:flex;gap:10px;overflow-x:auto;scrollbar-width:none;margin-inline:-16px;padding:3px 16px;scroll-snap-type:x proximity;scroll-padding:16px}
+.looks button{flex:none;display:grid;justify-items:center;gap:6px;padding:0;scroll-snap-align:start;font-size:16px;line-height:22px}
+.looks canvas{width:104px;height:72px;border-radius:8px;display:block}.looks span{padding:0 7px;border-radius:3px}
+.looks [aria-pressed=true] canvas{box-shadow:0 0 0 3px var(--hi)}.looks [aria-pressed=true] span{background:linear-gradient(var(--hi),var(--hi)) 0 0/100% 100% no-repeat;color:var(--on-hi);font-weight:700;animation:sweep .4s var(--ease)}
+.scenes li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 12px;align-items:center;border-top:1px solid var(--line);padding:4px 0}.scenes li>p{grid-column:1/-1;padding-bottom:6px}
+.scenes button{display:flex;align-items:center;gap:10px;padding:8px 0;text-align:start}.scenes .ic{width:18px;height:18px}.scenes .off button{color:var(--soft);text-decoration:line-through}
+input.switch{width:48px;height:28px;border-radius:14px;place-items:center start;padding:3px}
+input.switch::after{width:20px;height:20px;margin:0;border:0;border-radius:50%;background:var(--ink);transform:none;transition:transform .25s var(--ease),background-color .25s var(--ease)}
+input.switch:checked{border-color:var(--hi)}input.switch:checked::after{transform:translateX(20px);background:var(--on-hi)}
+.words{display:grid;gap:8px}.words label{display:grid;grid-template-columns:36px minmax(0,1fr);gap:10px;align-items:center}.words input{width:100%}
+
+/* What Terry says while it works, and when it is done */
+.say{grid-row:line/-1;display:grid;gap:12px;text-align:center;padding:22px 24px max(28px,env(safe-area-inset-bottom));animation:rise .4s var(--ease)}
+.say>*{width:100%;max-width:420px;justify-self:center}
+
+@media(max-height:700px){.line{padding-block:12px 8px}.panel{gap:10px;padding-block:8px 12px}}
+
+/* On a laptop the tools stand next to the video, and the timeline runs below both */
+@media(min-width:900px){
+  .cutter{grid-template:"bar bar" auto "screen tools" auto "screen panel" minmax(0,1fr) "screen problem" auto "line line" auto/minmax(0,1fr) 440px}
+  .cutter .bar{padding:12px 24px 12px 14px}.cutter .screen{margin:0 24px}
+  .tools{border:0;border-radius:12px 12px 0 0;padding:4px 8px 8px;margin-right:24px;background:var(--raised)}
+  .panel{max-height:none;margin-right:24px;border-top:1px solid var(--line);border-radius:0 0 12px 12px;align-self:start;max-height:100%;padding:18px 20px 22px}
+  .line{padding:20px 24px 22px}.track .strip{height:64px}.track .joint{top:25px}
+  .say{grid-area:2/2/5/3;align-content:center;padding-left:0}
+  .cutter:is(.reading,.making,.done,.failed) .screen{margin-bottom:24px}
+}

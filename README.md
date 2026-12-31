@@ -44,7 +44,7 @@ In **Settings**, the owner (the account made during setup) can create an invite 
 phone or laptop ──> terry-web (Express, React, MongoDB) <──> terry-ai (Python, FastAPI) ──> Claude, Gemini, OpenAI, arXiv, …
 ```
 
-- `web/`: the React app. `Stage.jsx` is the teleprompter, and `recorder.js` holds the camera code. `Editor.jsx` and `edit/` cut silences and add captions, transitions and animations on the phone itself, with WebCodecs ([Mediabunny](https://mediabunny.dev)) and a small Whisper model, so the server never sees a video. For animations the server gets only the spoken words, and the AI answers with a plan of scenes that `edit/draw.js` draws.
+- `web/`: the React app. `Stage.jsx` is the teleprompter, and `recorder.js` holds the camera code. `Editor.jsx` and `edit/` cut silences and add captions, transitions and animations on the phone itself, with WebCodecs ([Mediabunny](https://mediabunny.dev)) and a small Whisper model, so the server never sees a video. For animations the server gets only the spoken words, and the AI answers with a plan of scenes that `edit/draw.js` draws. When you mention the paper, `edit/paper.js` shows its first page with the title and abstract in yellow: `ai/` draws that page from the free PDF, without AI. The songs in `edit/music/` are CC0, with their sources in `edit/music.js`.
 - `server/`: Express. Only this service touches the database. `keys.js` encrypts people's AI keys, and `ai.js` adds the right ones to every request. `runs.js` decides each step of the weekly run, and `scoring.js` holds the virality score.
 - `ai/`: the Python service, [described here](ai/README.md). It keeps nothing, so a run that stops halfway continues from the last saved step.
 

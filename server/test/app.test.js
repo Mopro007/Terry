@@ -327,6 +327,22 @@ describe('scripts', () => {
     await t.agent.get('/api/animations/unknown').expect(404)
   })
 
+  it('gives the video the first page of the paper', async () => {
+    await t.agent.post(`/api/papers/${id}/scripts`).send({ models: ['claude-opus-5-6'] }).expect(202)
+    const script = await idle()
+    const page = () => t.agent.get(`/api/scripts/${script.id}/page`).expect(200)
+    t.ai.answers.picture = () => { throw new Error('No PDF') }
+    expect((await page()).body).toMatchObject({ title: 'Paper 1', picture: null })
+    t.ai.answers.picture = () => ({ result: { image: 'data:', title: [[0, 0, 1, 1]] } })
+    expect((await page()).body.picture.title).toHaveLength(1)
+    const before = t.ai.calls.filter((c) => c.url === '/picture')
+    await page()
+    expect(t.ai.calls.filter((c) => c.url === '/picture')).toHaveLength(before.length)
+    // It costs nothing, so no key leaves the server for it.
+    expect(before.at(-1).body.keys).toBeUndefined()
+    await t.agent.get(`/api/scripts/${id}/page`).expect(404)
+  })
+
   it('chats, and changes the script only after a yes', async () => {
     await t.agent.post(`/api/papers/${id}/scripts`).send({ models: ['claude-opus-5-6'] })
     await idle()
