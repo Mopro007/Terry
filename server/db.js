@@ -38,6 +38,9 @@ export const Settings = model('Settings', {
   monthlyLimit: { type: Number, default: 10 }, // US dollars
   geminiFree: { type: Boolean, default: true },
   learnFromScripts: { type: Boolean, default: true },
+  // The last choice, offered again next time. The own structure stays even after another style is picked.
+  scriptStyle: { type: String, default: 'honest' },
+  ownStructure: { type: String, default: '' },
 })
 
 /** Facts about a paper. They are the same for every user. */
@@ -94,6 +97,7 @@ export const Script = model('Script', {
   drafts: { type: [Mixed], default: [] }, // two anonymous drafts waiting for a pick
   note: String,
   model: String,
+  style: { type: Mixed, default: null }, // { id, name, structure }, kept so a rewrite follows the same structure
   hook: String,
   body: String,
   claims: { type: [Mixed], default: [] },
