@@ -224,6 +224,15 @@ section.grp{margin-bottom:44px}.grp h2{margin-bottom:12px}.count{color:var(--sof
 .cols{display:flex;align-items:end;gap:4px;border-bottom:1px solid var(--ink)}.cols i{flex:1;background:color-mix(in srgb,var(--ink) 32%,var(--bg));border-radius:2px 2px 0 0;min-height:1px;transform-origin:bottom;animation:bar .6s calc(var(--i)*50ms) var(--ease) backwards}.cols i:last-child{background:var(--ink)}
 .videos{margin-top:52px;max-width:720px}.videos .axis{stroke:var(--ink)}.videos path{fill:none;stroke:var(--line);stroke-width:1.5}.videos text{fill:var(--soft);font-size:16px}.videos circle{fill:var(--hi);stroke:var(--ink);stroke-width:2}
 
+/* The owner's admin page */
+.admin{display:grid;gap:52px;max-width:1080px}
+.tiles{display:grid;grid-template-columns:repeat(2,1fr);gap:24px 20px;margin:0}
+.tiles div{display:grid;align-content:start;border-top:1px solid var(--line);padding-top:12px}.tiles dd{margin:0}.tiles .big{font-size:44px;line-height:50px}
+.weeks{display:grid;gap:32px}.weeks>div{display:grid;gap:12px}.weeks .cols{height:120px}
+.admin table :is(td,th:not(:first-child)){text-align:end;font-variant-numeric:lining-nums tabular-nums}
+.person{display:grid;gap:14px;padding:20px 0;border-top:1px solid var(--line);justify-items:start}.person h3{overflow-wrap:anywhere}.person .parts{grid-area:auto}
+.who{display:grid;gap:4px}.who b{margin-right:6px}.who b.on{background:var(--hi);color:var(--on-hi);padding:0 6px;border-radius:3px}.ask{justify-self:stretch}
+
 /* Settings */
 /* The style picker has the same yellow top. */
 :is(#set,#write) .dh{background:var(--hi);color:var(--on-hi);border:0;padding-bottom:8px;position:relative;z-index:1}#write .dh .soft{color:inherit}#set .dh h2{font-size:44px;line-height:46px;letter-spacing:-.015em}#set .dh .x{margin-top:0}
@@ -326,6 +335,8 @@ section.grp{margin-bottom:44px}.grp h2{margin-bottom:12px}.count{color:var(--sof
   #sel{left:auto;right:24px;bottom:24px;min-width:344px}#toast{bottom:32px}
   .item{grid-template-columns:1fr auto;gap:32px;align-items:center}.item>.row{justify-content:end;max-width:420px}
   .cues{grid-template-columns:repeat(auto-fill,minmax(344px,1fr))}
+  .tiles{grid-template-columns:repeat(4,1fr)}.weeks{grid-template-columns:1fr 1fr;gap:48px;align-items:start}
+  .person{grid-template-columns:1fr auto;align-items:center}.person>:is(.parts,.ask){grid-column:1/-1;grid-row:2;grid-template-columns:repeat(5,auto);gap:24px;display:flex;padding:0}.person>.ask{grid-row:3;padding:18px;display:grid;grid-template-columns:1fr;gap:16px}
   .topic{grid-template-columns:1fr 240px 112px 60px;gap:24px;align-items:center;padding:14px 0}.topic .sm{text-align:end}
   .top-topic{padding:24px}.top-topic .cols{height:210px;gap:12px}
   .dh{padding:22px 26px 16px}

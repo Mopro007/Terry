@@ -20,6 +20,7 @@ import Trends from './Trends.jsx'
 import { leave } from './motion.js'
 import { Icon, Loading, Terry as Face, Toast } from './ui.jsx'
 
+const Admin = lazy(() => import('./Admin.jsx')) // only the owner needs it
 const RecordTest = lazy(() => import('./RecordTest.jsx'))
 const TABS = [
   ['/', 'papers', 'Top papers'],
@@ -160,6 +161,16 @@ function SignedIn({ session, onChange, onSignOut }) {
             <Route path="/teleprompter" element={<Teleprompter {...page} />} />
             <Route path="/trends" element={<Trends {...page} />} />
             <Route path="/dashboard" element={<Dashboard {...page} onSignOut={onSignOut} />} />
+            {session.user.owner && (
+              <Route
+                path="/admin"
+                element={
+                  <Suspense fallback={<Loading />}>
+                    <Admin {...page} />
+                  </Suspense>
+                }
+              />
+            )}
             <Route path="/about" element={<About {...page} user={session.user} />} />
             {session.user.owner && <Route path="/reports" element={<Reports {...page} />} />}
             <Route path="*" element={<Navigate to="/" replace />} />
@@ -177,6 +188,13 @@ function SignedIn({ session, onChange, onSignOut }) {
             <span>{name}</span>
           </NavLink>
         ))}
+        {/* On a phone the bar has no room for a fifth tab, so there the link is in Settings. */}
+        {session.user.owner && (
+          <NavLink to="/admin" className="hide">
+            <Icon name="admin" />
+            <span>Admin</span>
+          </NavLink>
+        )}
         {/* On a phone the bar has no room for it, so Settings links to it. */}
         <NavLink className="desk" to="/about">
           <Icon name="about" />

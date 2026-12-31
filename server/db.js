@@ -16,6 +16,8 @@ export const User = model('User', {
   passwordHash: { type: String, required: true },
   // The owner set Terry up. Only the owner can use the AI keys from the environment.
   owner: { type: Boolean, default: false },
+  lastSeenAt: Date, // when they last used Terry, at most ten minutes behind
+  suspendedAt: Date, // set by the owner: no sign-in, no runs and no AI until it is removed
   signupIp: { type: String, index: true }, // hashed, for the daily limit on new accounts
   terms: { type: Mixed, default: null }, // { version, at }: the terms this person agreed to
 })
@@ -196,6 +198,7 @@ export const Usage = model('Usage', {
   cost: Number,
 })
 Usage.schema.index({ userId: 1, createdAt: 1 })
+Usage.schema.index({ createdAt: 1 }) // the owner's statistics
 
 /** What the user did, for learning later: ratings, dismissals, edits and comparison picks. */
 export const Event = model('Event', { userId: owner, type: { type: String }, paper: ObjectId, data: Mixed })

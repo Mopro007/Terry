@@ -1,5 +1,6 @@
 import express from 'express'
 import mongoose from 'mongoose'
+import { admin } from './admin.js'
 import * as ai from './ai.js'
 import * as animations from './animations.js'
 import { accountView, deleteAccount } from './account.js'
@@ -104,6 +105,7 @@ api.post('/password', async (req, res) => {
   const email = validEmail(req.body.email)
   auth.validPassword(req.body.password)
   await useCode('password', email, req.body.code)
+  if (await User.exists({ email, suspendedAt: { $ne: null } })) throw new HttpError(403, auth.SUSPENDED)
   const user = await User.findOneAndUpdate({ email }, { passwordHash: await auth.hashPassword(req.body.password) }, { returnDocument: 'after' })
   if (!user) throw new HttpError(400, 'This code is wrong or too old. Check it, or ask for a new one.')
   await Session.deleteMany({ userId: user._id })
@@ -140,6 +142,7 @@ api.post('/login', async (req, res) => {
     throw new HttpError(401, 'Wrong email or password.')
   }
   auth.forgetFailures(req.ip)
+  if (user.suspendedAt) throw new HttpError(403, auth.SUSPENDED)
   await auth.signIn(res, user)
   res.json(await session(user))
 })
@@ -150,6 +153,7 @@ api.post('/logout', async (req, res) => {
 })
 
 api.use(auth.requireUser)
+api.use('/admin', auth.ownerOnly, admin)
 
 // Everything down to the gate also works while someone is still setting up their account.
 
