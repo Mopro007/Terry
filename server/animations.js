@@ -1,7 +1,7 @@
 /** Plan the animations of a video. The video stays on the person's device: only its words come here. */
 import { randomUUID } from 'node:crypto'
 import * as ai from './ai.js'
-import { Paper, Script } from './db.js'
+import { Paper, Script, Settings } from './db.js'
 import { HttpError } from './errors.js'
 import { forPython } from './scripts.js'
 
@@ -10,8 +10,8 @@ const KEEP = 15 * 60_000
 // A plan is only needed until the app has fetched it, so it stays in memory. After a restart the app asks again.
 const jobs = new Map()
 
-/** Drawing a clear scene needs a strong model, but not the most expensive one. */
-const pickModel = ({ sample, claude }) => (sample || claude ? 'claude-sonnet-5-6' : 'gemini-4-hydrogen')
+/** For accounts that never chose one. Drawing a clear scene needs a strong model, but not the most expensive one. */
+const pickModel = ({ sample, claude, gemini }) => (sample || claude ? 'claude-sonnet-5-6' : gemini ? 'gemini-4-hydrogen' : 'gpt-6.2-sol')
 
 function checkWords(list) {
   const fine = Array.isArray(list) && list.length >= 5 && list.length <= MOST_WORDS && list.every(
@@ -34,8 +34,11 @@ async function whoPays(userId, isSample) {
 
 async function plan(userId, words, script) {
   const has = await whoPays(userId, script?.sample)
+  const settings = await Settings.findOne({ userId }).lean()
+  const model = settings.animationModel ?? pickModel(has)
+  await ai.needKey(userId, model, script?.sample)
   const paper = script && (await Paper.findById(script.paper).lean())
-  const { scenes } = await ai.ask(userId, '/animations', { paper: paper ? forPython(paper) : null, model: pickModel(has), words })
+  const { scenes } = await ai.ask(userId, '/animations', { paper: paper ? forPython(paper) : null, model, words })
   return { scenes, sample: has.sample, paper: paper?.title ?? null }
 }
 

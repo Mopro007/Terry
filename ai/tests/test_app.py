@@ -28,7 +28,7 @@ def test_secret_is_required():
     assert client.get("/health").status_code == 200
     assert client.get("/status").status_code == 401
     assert client.post("/script", json={}, headers={"Authorization": "Bearer wrong"}).status_code == 401
-    assert client.get("/status", headers=AUTH).json() == {"claude": False, "gemini": False}
+    assert client.get("/status", headers=AUTH).json() == {"claude": False, "gemini": False, "openai": False}
 
 
 @pytest.mark.parametrize("paper", sample.candidates(), ids=lambda p: p["arxivId"])

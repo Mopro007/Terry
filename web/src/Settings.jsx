@@ -97,8 +97,9 @@ function Theme() {
 }
 
 const KEY_HELP = {
-  claude: ['Writes scripts and answers in the paper chat. Every use is billed to your Anthropic account.', 'https://platform.claude.com/settings/keys'],
-  gemini: ['Optional. Rates papers for free on its free tier, and can write scripts too.', 'https://aistudio.google.com/apikey'],
+  claude: ['Writes scripts, answers in the paper chat and plans animations. Every use is billed to your Anthropic account.', 'https://platform.claude.com/settings/keys'],
+  gemini: ['Optional. Rates papers for free on its free tier, and can do all the other work too.', 'https://aistudio.google.com/apikey'],
+  openai: ['Optional. Can do all the work too. Every use is billed to your OpenAI account, which needs prepaid credit first.', 'https://platform.openai.com/api-keys'],
 }
 
 function Keys({ keys, onDone }) {
@@ -209,6 +210,7 @@ function Invite() {
 function Form({ s, save, onRun }) {
   const [weights, setWeights] = useState(s.weights)
   useEffect(() => setWeights(s.weights), [s.weights])
+  const noKey = new Map(s.keys.filter((k) => !k.ending && !k.shared).map((k) => [k.provider, k.name]))
   const pick = (key, label, list, hint) => (
     <label className="field">
       {label}
@@ -216,6 +218,7 @@ function Form({ s, save, onRun }) {
         {list.map((m) => (
           <option key={m.id} value={m.id}>
             {m.name}
+            {noKey.has(m.provider) && ` (needs your ${noKey.get(m.provider)} key)`}
           </option>
         ))}
       </select>
@@ -281,7 +284,8 @@ function Form({ s, save, onRun }) {
         <h3>Models</h3>
         {pick('scriptModel', 'Writes scripts', s.models)}
         {pick('reviewModel', 'Checks scripts', s.models)}
-        {pick('chatModel', 'Answers in the paper chat', s.models.filter((m) => m.provider === 'claude'))}
+        {pick('chatModel', 'Answers in the paper chat', s.models)}
+        {pick('animationModel', 'Plans the animations in videos', s.models)}
         {pick('briefModel', 'Rates papers and writes briefs', s.briefModels)}
         {s.wins.length > 0 && (
           <p>

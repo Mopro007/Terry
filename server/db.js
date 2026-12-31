@@ -23,7 +23,7 @@ User.schema.index({ owner: 1 }, { unique: true, name: 'one_owner', partialFilter
 /** Someone's own AI key, encrypted. Kept apart from Settings, so no export or settings page can include it. */
 export const AiKey = model('AiKey', {
   userId: owner,
-  provider: { type: String, enum: ['claude', 'gemini'], required: true },
+  provider: { type: String, enum: ['claude', 'gemini', 'openai'], required: true },
   secret: { type: String, required: true },
   ending: String, // the last four characters, to recognize the key
 })
@@ -47,6 +47,7 @@ export const Settings = model('Settings', {
   scriptModel: { type: String, default: 'claude-opus-5-6' },
   reviewModel: { type: String, default: 'claude-opus-5-6' },
   chatModel: { type: String, default: 'claude-sonnet-5-6' },
+  animationModel: { type: String, default: 'claude-sonnet-5-6' },
   monthlyLimit: { type: Number, default: 10 }, // US dollars
   geminiFree: { type: Boolean, default: true },
   learnFromScripts: { type: Boolean, default: true },

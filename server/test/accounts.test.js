@@ -96,6 +96,7 @@ describe('whose key pays', () => {
     await ada.post('/api/runs').expect(400)
     expect((await ada.get('/api/settings')).body.keys).toEqual([
       { provider: 'claude', name: 'Claude', ending: null, shared: false }, { provider: 'gemini', name: 'Gemini', ending: null, shared: false },
+      { provider: 'openai', name: 'OpenAI', ending: null, shared: false },
     ])
   })
   it('uses the owner’s keys for the owner', async () => {
@@ -108,7 +109,7 @@ describe('whose key pays', () => {
   it('checks and encrypts a key, and never shows it again', async () => {
     await ada.put('/api/keys/claude').send({ key: 'short' }).expect(400)
     await ada.put('/api/keys/claude').send({ key: `${ADAS_KEY}-wrong` }).expect(502)
-    await ada.put('/api/keys/openai').send({ key: ADAS_KEY }).expect(400)
+    await ada.put('/api/keys/other').send({ key: ADAS_KEY }).expect(400)
     expect(await t.db.AiKey.countDocuments()).toBe(0)
     const { text, body } = await ada.put('/api/keys/claude').send({ key: ` ${ADAS_KEY}\n` }).expect(200)
     expect(body.keys[0]).toMatchObject({ ending: '1234', shared: false })
@@ -173,7 +174,28 @@ describe('whose key pays', () => {
   })
   it('switches the models of someone who has only a Gemini key', async () => {
     const { body } = await ada.put('/api/keys/gemini').send({ key: 'AIza-adas-gemini-key-5678' }).expect(200)
-    expect([body.scriptModel, body.reviewModel]).toEqual(['gemini-4-hydrogen', 'gemini-4-hydrogen'])
+    for (const job of ['scriptModel', 'reviewModel', 'chatModel', 'animationModel']) expect(body[job]).toBe('gemini-4-hydrogen')
+    await plan('done')
+    expect(callsTo('/animations').at(-1).body).toMatchObject({ model: 'gemini-4-hydrogen', keys: { owner: false } })
+    await ada.put('/api/settings').send({ animationModel: 'claude-opus-5-6' }).expect(200)
+    expect((await plan('failed')).error).toMatch(/Claude Opus 5.6 needs your own Claude API key/)
+    await ada.put('/api/settings').send({ animationModel: 'claude-haiku-9' }).expect(400)
+    // An account from before this setting.
+    await t.db.Settings.collection.updateOne({ userId: guest._id }, { $unset: { animationModel: 1 } })
+    await plan('done')
+    expect(callsTo('/animations').at(-1).body.model).toBe('gemini-4-hydrogen')
+  })
+  it('works with only an OpenAI key, and leaves working choices alone', async () => {
+    const jobs = ['scriptModel', 'reviewModel', 'chatModel', 'animationModel']
+    await ada.put('/api/keys/openai').send({ key: 'sk-proj-adas-openai-key-9012' }).expect(200)
+    await ada.delete('/api/keys/gemini').expect(200)
+    const { body } = await ada.put('/api/keys/openai').send({ key: 'sk-proj-adas-openai-key-9012' }).expect(200)
+    for (const job of jobs) expect(body[job]).toBe('gpt-6.2-sol')
+    await ada.post(`/api/papers/${adasPaper}/chat`).send({ question: 'Why?' }).expect(200)
+    expect(callsTo('/chat').at(-1).body).toMatchObject({ model: 'gpt-6.2-sol', keys: { openai: 'sk-proj-adas-openai-key-9012', owner: false } })
+    const after = await ada.put('/api/keys/gemini').send({ key: 'AIza-adas-gemini-key-5678' }).expect(200)
+    for (const job of jobs) expect(after.body[job]).toBe('gpt-6.2-sol')
+    await ada.delete('/api/keys/openai').expect(200)
   })
   it('does not accept a key copied from another account', async () => {
     const { readKeys } = await import('../keys.js')

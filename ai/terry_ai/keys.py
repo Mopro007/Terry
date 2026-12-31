@@ -9,12 +9,20 @@ import os
 
 from pydantic import BaseModel, SecretStr
 
-ENVIRONMENT = {"claude": "ANTHROPIC_API_KEY", "gemini": "GEMINI_API_KEY", "openalex": "OPENALEX_API_KEY"}
+ENVIRONMENT = {
+    "claude": "ANTHROPIC_API_KEY",
+    "gemini": "GEMINI_API_KEY",
+    "openai": "OPENAI_API_KEY",
+    "openalex": "OPENALEX_API_KEY",
+}
+
+PROVIDERS = ("claude", "gemini", "openai")
 
 
 class Keys(BaseModel):
     claude: SecretStr | None = None  # SecretStr keeps a key out of logs and error messages
     gemini: SecretStr | None = None
+    openai: SecretStr | None = None
     owner: bool = False
 
     def get(self, name: str) -> str:
@@ -26,7 +34,7 @@ class Keys(BaseModel):
     @property
     def sample(self) -> bool:
         """Without any AI key, Terry answers with saved examples and never pretends they are real."""
-        return not (self.get("claude") or self.get("gemini"))
+        return not any(self.get(provider) for provider in PROVIDERS)
 
 
 OWNER = Keys(owner=True)

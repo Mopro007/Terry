@@ -4,7 +4,7 @@ import mongoose from 'mongoose'
 import * as ai from './ai.js'
 import * as animations from './animations.js'
 import * as auth from './auth.js'
-import { BRIEF_MODELS, config, DEFAULT_KEYWORDS, DEFAULT_RUBRIC, modelName, MODELS } from './config.js'
+import { BRIEF_MODELS, config, DEFAULT_KEYWORDS, DEFAULT_RUBRIC, modelName, MODELS, providerOf } from './config.js'
 import { Chat, Event, Paper, PERSONAL, Run, Score, Script, Settings, User } from './db.js'
 import { HttpError } from './errors.js'
 import { checkFormat, keyEndings, PROVIDERS, removeKey, saveKey } from './keys.js'
@@ -439,8 +439,8 @@ async function settingsView(userId) {
   }))
   const { _id, __v, userId: _u, createdAt, updatedAt, ...values } = s
   return {
-    // lean() skips the schema defaults, and accounts from before styles have neither field.
-    scriptStyle: HOME, ownStructure: '', ...values, weights: s.weights ?? defaultWeights(runs), customWeights: Boolean(s.weights), spent, wins: Object.values(wins), keys,
+    // lean() skips the schema defaults, and older accounts don't have these fields.
+    scriptStyle: HOME, ownStructure: '', animationModel: 'claude-sonnet-5-6', ...values, weights: s.weights ?? defaultWeights(runs), customWeights: Boolean(s.weights), spent, wins: Object.values(wins), keys,
     models: MODELS, briefModels: BRIEF_MODELS, styles: STYLES, defaults: { keywords: DEFAULT_KEYWORDS, rubric: DEFAULT_RUBRIC, weights: defaultWeights(runs) },
   }
 }
@@ -471,7 +471,8 @@ const CHECKS = {
   briefModel: (v) => oneOf(v, BRIEF_MODELS.map((m) => m.id), 'Choose a model from the list.'),
   scriptModel: (v) => oneOf(v, MODELS.map((m) => m.id), 'Choose a model from the list.'),
   reviewModel: (v) => oneOf(v, MODELS.map((m) => m.id), 'Choose a model from the list.'),
-  chatModel: (v) => oneOf(v, MODELS.filter((m) => m.provider === 'claude').map((m) => m.id), 'The chat works with Claude models.'),
+  chatModel: (v) => oneOf(v, MODELS.map((m) => m.id), 'Choose a model from the list.'),
+  animationModel: (v) => oneOf(v, MODELS.map((m) => m.id), 'Choose a model from the list.'),
   monthlyLimit: (v) => {
     if (!Number.isFinite(v) || v < 0 || v > 1000) throw new HttpError(400, 'Choose a limit between $0 and $1,000.')
     return v
@@ -488,26 +489,31 @@ api.put('/settings', async (req, res) => {
 
 // ---------- AI keys ----------
 
-const providerOf = (req) => oneOf(req.params.provider, Object.keys(PROVIDERS), 'Unknown provider.')
-const GEMINI_WRITER = 'gemini-4-hydrogen'
+const providerIn = (req) => oneOf(req.params.provider, Object.keys(PROVIDERS), 'Unknown provider.')
+/** The model for each kind of work when a person has only this key. */
+const SONNET_FOR = { chatModel: 'claude-sonnet-5-6', animationModel: 'claude-sonnet-5-6' }
+const all = (model) => ({ scriptModel: model, reviewModel: model, chatModel: model, animationModel: model })
+const STANDARD = { claude: { ...all('claude-opus-5-6'), ...SONNET_FOR }, gemini: all('gemini-4-hydrogen'), openai: all('gpt-6.2-sol') }
 
 api.put('/keys/:provider', async (req, res) => {
   const userId = req.user._id
-  const provider = providerOf(req)
+  const provider = providerIn(req)
   const key = checkFormat(req.body.key)
   await ai.send('/check-key', { provider, key }, 60_000)
   await saveKey(userId, provider, key)
   const has = await ai.access(userId)
-  if (provider === 'gemini' && has.known && !has.claude) {
-    // With only a Gemini key, the standard Claude models could not write or check anything.
-    for (const job of ['scriptModel', 'reviewModel']) await Settings.updateOne({ userId, [job]: /^claude-/ }, { [job]: GEMINI_WRITER })
+  if (has.known) {
+    // Work whose model has no key could not be done, so this provider takes it over. Working choices stay.
+    const settings = await Settings.findOne({ userId }).lean()
+    const stuck = Object.entries(STANDARD[provider]).filter(([job]) => !has[providerOf(settings[job])])
+    await Settings.updateOne({ userId }, { $set: Object.fromEntries(stuck) })
   }
   await removeSamples(userId)
   res.json(await settingsView(userId))
 })
 
 api.delete('/keys/:provider', async (req, res) => {
-  await removeKey(req.user._id, providerOf(req))
+  await removeKey(req.user._id, providerIn(req))
   res.json(await settingsView(req.user._id))
 })
 

@@ -41,6 +41,8 @@ def api(monkeypatch):
     monkeypatch.setenv("ANTHROPIC_API_KEY", "test")
     monkeypatch.setenv("GOOGLE_GEMINI_BASE_URL", url)
     monkeypatch.setenv("GEMINI_API_KEY", "test")
+    monkeypatch.setenv("OPENAI_BASE_URL", url)
+    monkeypatch.setenv("OPENAI_API_KEY", "test")
     yield state
     server.shutdown()
 
@@ -97,14 +99,14 @@ def sent_key(headers):
     )
 
 
-@pytest.mark.parametrize("model", ["claude-opus-5-6", "gemini-4-hydrogen"])
+@pytest.mark.parametrize("model", ["claude-opus-5-6", "gemini-4-hydrogen", "gpt-6.2-sol"])
 def test_the_key_of_the_person_pays(api, monkeypatch, model):
     monkeypatch.setenv("ANTHROPIC_AUTH_TOKEN", "owner-token")
     api["status"] = 500 if model.startswith("gemini") else 401
     api["reply"] = {"error": {"type": "x", "message": "no"}}
     for keys, expected in [
-        (Keys(claude="hers", gemini="hers"), "hers"),
-        (Keys(claude="his", gemini="his", owner=True), "his"),
+        (Keys(claude="hers", gemini="hers", openai="hers"), "hers"),
+        (Keys(claude="his", gemini="his", openai="his", owner=True), "his"),
         (OWNER, "test"),
     ]:
         with pytest.raises(ModelError):
@@ -114,10 +116,10 @@ def test_the_key_of_the_person_pays(api, monkeypatch, model):
         assert "owner-token" not in str(headers)
 
 
-@pytest.mark.parametrize("model", ["claude-opus-5-6", "claude-haiku-5-5", "gemini-4-hydrogen"])
-@pytest.mark.parametrize("keys", [Keys(), Keys(claude="", gemini="")])
+@pytest.mark.parametrize("model", ["claude-opus-5-6", "claude-haiku-5-5", "gemini-4-hydrogen", "gpt-6.2-sol"])
+@pytest.mark.parametrize("keys", [Keys(), Keys(claude="", gemini="", openai="")])
 def test_without_a_key_the_owners_is_never_used(api, model, keys):
-    with pytest.raises(ModelError, match="needs a .* API key"):
+    with pytest.raises(ModelError, match="needs an? .* API key"):
         generate(keys, "Brief", model, "sys", "paper", Brief)
     assert api["requests"] == []
 
@@ -126,12 +128,12 @@ def test_a_key_is_never_printed():
     assert "sk-secret" not in repr(Keys(claude="sk-secret")) + str(Keys(gemini="sk-secret"))
 
 
-@pytest.mark.parametrize("provider", ["claude", "gemini"])
+@pytest.mark.parametrize("provider", ["claude", "gemini", "openai"])
 def test_a_new_key_is_checked(api, provider):
-    api["reply"] = {"data": [], "has_more": False} if provider == "claude" else {"models": []}
+    api["reply"] = {"models": []} if provider == "gemini" else {"object": "list", "data": [], "has_more": False}
     check_key(provider, "new")
     assert "models" in api["requests"][0][0] and sent_key(api["requests"][0][1]) == "new"
-    api["status"] = 401 if provider == "claude" else 400
+    api["status"] = 400 if provider == "gemini" else 401
     api["reply"] = {"error": {"type": "authentication_error", "message": "bad"}}
     with pytest.raises(ModelError, match="did not accept"):
         check_key(provider, "new")
@@ -156,9 +158,67 @@ def test_gemini_cut_off(api):
         generate(OWNER, "Brief", "gemini-4-hydrogen", "sys", "paper", Brief)
 
 
+def openai_reply(content, status="completed", **extra):
+    message = {"type": "message", "id": "m", "role": "assistant", "status": "completed", "content": [content]}
+    return {
+        "id": "r",
+        "object": "response",
+        "model": "gpt-6.2-sol",
+        "status": status,
+        "output": [{"type": "reasoning", "id": "rs", "summary": []}, message],
+        "usage": {
+            "input_tokens": 3000,
+            "input_tokens_details": {"cached_tokens": 1000, "cache_write_tokens": 1000},
+            "output_tokens": 100,
+            "output_tokens_details": {"reasoning_tokens": 40},
+            "total_tokens": 3100,
+        },
+        **extra,
+    }
+
+
+def said(text):
+    return {"type": "output_text", "text": text, "annotations": []}
+
+
+def test_openai(api):
+    api["reply"] = openai_reply(said('{"brief": "b"}'))
+    brief, usage = generate(OWNER, "Brief", "gpt-6.2-sol", "sys", "paper", Brief)
+    assert brief.brief == "b"
+    assert usage.cost == pytest.approx((1000 + 1000 * 1.25 + 1000 * 0.05) * 2e-6 + 100 * 10e-6)
+    path, _, body = api["requests"][0]
+    assert path.endswith("/responses") and body["store"] is False
+    assert body["text"]["format"]["strict"] is True
+    assert body["text"]["format"]["schema"]["additionalProperties"] is False
+
+
+@pytest.mark.parametrize(
+    ("reply", "reason"),
+    [
+        (openai_reply({"type": "refusal", "refusal": "No."}), "refusal"),
+        (
+            openai_reply(said("{"), "incomplete", incomplete_details={"reason": "max_output_tokens"}),
+            "max_output_tokens",
+        ),
+    ],
+)
+def test_openai_unusable_answers(api, reply, reason):
+    api["reply"] = reply
+    with pytest.raises(ModelError, match=reason):
+        generate(OWNER, "Brief", "gpt-6.2-sol", "sys", "paper", Brief)
+
+
+def test_openai_without_credit_is_not_tried_again(api):
+    api["status"] = 429
+    api["reply"] = {"error": {"type": "insufficient_quota", "code": "insufficient_quota", "message": "no"}}
+    with pytest.raises(ModelError, match="no credit left") as caught:
+        generate(OWNER, "Brief", "gpt-6-luna", "sys", "paper", Brief)
+    assert not caught.value.rate_limited
+
+
 def test_unknown_model():
     with pytest.raises(ModelError, match="Unknown model"):
-        generate(OWNER, "Brief", "gpt", "sys", "paper", Brief)
+        generate(OWNER, "Brief", "llama", "sys", "paper", Brief)
 
 
 def test_long_haiku_prompt_costs_more():
