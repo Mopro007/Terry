@@ -1,5 +1,5 @@
 /** The only place that talks to terry-ai, the Python service. */
-import { config, modelName } from './config.js'
+import { config, modelName, providerOf } from './config.js'
 import { Settings, Usage, User } from './db.js'
 import { HttpError } from './errors.js'
 import { PROVIDERS, readKeys } from './keys.js'
@@ -10,7 +10,7 @@ const headers = { Authorization: `Bearer ${config.secret}`, 'Content-Type': 'app
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 // Which keys terry-ai has in its environment. They belong to the owner. null: not known yet.
-let status = { reachable: false, claude: null, gemini: null }
+let status = { reachable: false, claude: null, gemini: null, openai: null }
 let checkedAt = 0
 export const statusAge = () => Date.now() - checkedAt
 
@@ -51,9 +51,8 @@ export async function access(userId) {
   const [user, keys] = await Promise.all([User.findById(userId, 'owner').lean(), readKeys(userId)])
   const owner = user?.owner === true
   const known = !owner || status.claude !== null
-  const claude = Boolean(keys.claude || (owner && status.claude))
-  const gemini = Boolean(keys.gemini || (owner && status.gemini))
-  return { keys: { ...keys, owner }, known, claude, gemini, sample: known && !claude && !gemini }
+  const has = Object.fromEntries(Object.keys(PROVIDERS).map((p) => [p, Boolean(keys[p] || (owner && status[p]))]))
+  return { keys: { ...keys, owner }, known, ...has, sample: known && !Object.values(has).some(Boolean) }
 }
 
 export const NO_KEY = 'Terry needs your own AI key for this. Add it in Settings.'
@@ -61,9 +60,9 @@ export const NO_KEY = 'Terry needs your own AI key for this. Add it in Settings.
 /** Stop early without a key for this model. Sample papers are the exception: they work without one. */
 export async function needKey(userId, model, isSample) {
   const has = await access(userId)
-  const provider = model.startsWith('claude-') ? 'claude' : 'gemini'
+  const provider = providerOf(model)
   if (has[provider] || !has.known || (has.sample && isSample)) return
-  throw new HttpError(400, `${modelName(model)} needs a ${PROVIDERS[provider]} API key. Add yours in Settings.`)
+  throw new HttpError(400, `${modelName(model)} needs your own ${PROVIDERS[provider]} API key. Add it in Settings.`)
 }
 
 /** Every request that can cost money goes through here, with the keys of the person it is for. */

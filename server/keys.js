@@ -4,7 +4,7 @@ import { config } from './config.js'
 import { AiKey } from './db.js'
 import { HttpError } from './errors.js'
 
-export const PROVIDERS = { claude: 'Claude', gemini: 'Gemini' }
+export const PROVIDERS = { claude: 'Claude', gemini: 'Gemini', openai: 'OpenAI' }
 
 const IV = 12
 const TAG = 16

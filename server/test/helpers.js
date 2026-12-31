@@ -4,7 +4,7 @@ import request from 'supertest'
 
 /** A stand-in for terry-ai: same endpoints, answers chosen by each test. */
 export async function startFakeAi() {
-  const ai = { status: { claude: true, gemini: true }, calls: [], answers: {} }
+  const ai = { status: { claude: true, gemini: true, openai: false }, calls: [], answers: {} }
   const server = http.createServer(async (req, res) => {
     let raw = ''
     for await (const chunk of req) raw += chunk
@@ -45,7 +45,7 @@ export async function startApp() {
     async clear() {
       for (const model of [db.Run, db.Found, db.Paper, db.Score, db.Script, db.Chat, db.Usage, db.Event, db.AiKey]) await model.deleteMany({})
       ai.calls.length = 0
-      ai.status = { claude: true, gemini: true }
+      ai.status = { claude: true, gemini: true, openai: false }
     },
     async stop() {
       await db.disconnect()

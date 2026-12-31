@@ -45,10 +45,12 @@ services:
           type: web
           name: terry-web
           envVarKey: INTERNAL_SECRET
-      # These three are the owner's. Terry never uses them for anyone else.
+      # These four are the owner's. Terry never uses them for anyone else.
       - key: ANTHROPIC_API_KEY
         sync: false
       - key: GEMINI_API_KEY
+        sync: false
+      - key: OPENAI_API_KEY
         sync: false
       - key: OPENALEX_API_KEY
         sync: false

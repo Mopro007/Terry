@@ -294,7 +294,7 @@ describe('scripts', () => {
     t.ai.status = { claude: true, gemini: false }
     await (await import('../ai.js')).readStatus()
     const { body } = await t.agent.post(`/api/papers/${id}/scripts`).send({ models: ['gemini-4-hydrogen'] }).expect(400)
-    expect(body.error).toMatch(/needs a Gemini API key/)
+    expect(body.error).toMatch(/needs your own Gemini API key/)
   })
 
   it('plans animations from the spoken words and the paper of the script', async () => {

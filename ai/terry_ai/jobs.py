@@ -12,7 +12,7 @@ from .schemas import TAGS, Briefs, Claim, Ratings, Review, Script
 
 log = logging.getLogger(__name__)
 
-CHEAPEST = [("gemini-3.5-flash-lite", "gemini"), ("claude-haiku-5-5", "claude")]
+CHEAPEST = [("gemini-3.5-flash-lite", "gemini"), ("claude-haiku-5-5", "claude"), ("gpt-6-luna", "openai")]
 RATE_LIMIT_WAITS = (15, 45)  # seconds; the Gemini free tier counts requests per minute
 
 

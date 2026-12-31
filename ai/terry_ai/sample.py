@@ -73,7 +73,7 @@ def review() -> dict:
 def chat_answer(saved: dict, question: str) -> str:
     return (
         f"This is a sample answer, so I can't really answer “{question[:200]}” yet. "
-        "With a Claude API key, I read the whole paper, answer from it, search your saved papers and suggest script edits.\n\n"
+        "With an AI key, I read the whole paper, answer from it, search your saved papers and suggest script edits.\n\n"
         f"For now, here is the short version of the paper: {brief(saved)}"
     )
 

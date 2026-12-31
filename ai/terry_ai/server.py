@@ -11,7 +11,7 @@ from pydantic import BaseModel, SecretStr
 
 from . import agent, animations, jobs, picture, runner
 from .config import LOCAL_WEB, shared_secret
-from .keys import OWNER, Keys
+from .keys import OWNER, PROVIDERS, Keys
 from .papers import PaperError
 from .providers import ModelError, Usage, check_key
 
@@ -41,7 +41,7 @@ class AiBody(BaseModel):
 
 
 class CheckKeyBody(BaseModel):
-    provider: Literal["claude", "gemini"]
+    provider: Literal["claude", "gemini", "openai"]
     key: SecretStr
 
 
@@ -103,7 +103,7 @@ def health() -> dict:
 @app.get("/status", dependencies=[Guard])
 def status() -> dict:
     """Which keys the environment holds. They belong to the owner."""
-    return {"claude": bool(OWNER.get("claude")), "gemini": bool(OWNER.get("gemini"))}
+    return {provider: bool(OWNER.get(provider)) for provider in PROVIDERS}
 
 
 @app.post("/run", dependencies=[Guard])
