@@ -1,11 +1,13 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import { Navigate, NavLink, Route, Routes, useLocation, useSearchParams } from 'react-router'
+import About from './About.jsx'
 import { get } from './api.js'
 import { dropDraft } from './edit/draft.js'
 import Login from './Login.jsx'
 import { clearSaved, isNewPerson, savedScripts } from './offline.js'
 import PaperDialog from './PaperDialog.jsx'
 import Papers from './Papers.jsx'
+import Reports from './Reports.jsx'
 import Scripts from './Scripts.jsx'
 import Settings from './Settings.jsx'
 import Teleprompter from './Teleprompter.jsx'
@@ -48,6 +50,7 @@ function forgetDevice() {
 }
 
 function Terry() {
+  const { pathname } = useLocation()
   const [session, setSession] = useState(null)
   const [slow, setSlow] = useState(false)
   const load = useCallback(async () => {
@@ -89,6 +92,8 @@ function Terry() {
     )
   }
   if (session.offline) return <Offline onRetry={load} />
+  // Readable without an account. Signed-in people get it inside the app, with the report form.
+  if (!session.user && pathname === '/about') return <About />
   if (!session.user) return <Login session={session} onDone={load} />
   return (
     <SignedIn
@@ -144,6 +149,8 @@ function SignedIn({ session, onChange, onSignOut }) {
             <Route path="/scripts" element={<Scripts {...page} />} />
             <Route path="/teleprompter" element={<Teleprompter {...page} />} />
             <Route path="/trends" element={<Trends {...page} />} />
+            <Route path="/about" element={<About {...page} user={session.user} />} />
+            {session.user.owner && <Route path="/reports" element={<Reports {...page} />} />}
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </main>
@@ -159,6 +166,11 @@ function SignedIn({ session, onChange, onSignOut }) {
             <span>{name}</span>
           </NavLink>
         ))}
+        {/* On a phone the bar has no room for it, so Settings links to it. */}
+        <NavLink className="desk" to="/about">
+          <Icon name="about" />
+          <span>About</span>
+        </NavLink>
       </nav>
       {paper && (
         <PaperDialog

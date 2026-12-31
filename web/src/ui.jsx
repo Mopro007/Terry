@@ -19,6 +19,7 @@ const ICONS = {
   teleprompter: 'm16 13 5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5M4 6h10a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z',
   trends: 'M16 7h6v6M22 7l-8.5 8.5-5-5L2 17',
   settings: 'M10 5H3M12 19H3M14 3v4M16 17v4M21 12h-9M21 19h-5M21 5h-7M8 10v4M8 12H3',
+  about: 'M2 12a10 10 0 1 0 20 0 10 10 0 1 0-20 0M12 16v-4M12 8h.01',
   close: 'M18 6 6 18M6 6l12 12',
   minus: 'M5 12h14',
   plus: 'M5 12h14M12 5v14',
@@ -186,9 +187,11 @@ export function Band({ title, sub, onSettings, children }) {
               </h1>
               <p className="sub">{sub}</p>
             </div>
-            <button className="x" onClick={onSettings} aria-label="Settings">
-              <Icon name="settings" />
-            </button>
+            {onSettings && (
+              <button className="x" onClick={onSettings} aria-label="Settings">
+                <Icon name="settings" />
+              </button>
+            )}
           </div>
           {children}
         </div>

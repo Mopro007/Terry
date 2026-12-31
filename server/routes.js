@@ -9,6 +9,7 @@ import { Chat, Event, Paper, PERSONAL, Run, Score, Script, Settings, User } from
 import { HttpError } from './errors.js'
 import { checkFormat, keyEndings, PROVIDERS, removeKey, saveKey } from './keys.js'
 import { pagePicture } from './pictures.js'
+import { reports } from './reports.js'
 import { checkAi, currentWeights, finishedRuns, isChecking, removeSamples, SOURCE_NAMES, startRun } from './runs.js'
 import { validRunTime } from './schedule.js'
 import { defaultWeights, MIN_RELEVANCE, total } from './scoring.js'
@@ -537,6 +538,10 @@ api.delete('/invite', ownerOnly, async (req, res) => {
   await User.updateOne({ _id: req.user._id }, { $unset: { invite: 1 } })
   await inviteView(res)
 })
+
+// ---------- problem reports ----------
+
+api.use('/reports', reports)
 
 // ---------- export ----------
 

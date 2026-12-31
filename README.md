@@ -38,6 +38,10 @@ In **Settings**, the owner (the account made during setup) can create an invite 
 - Saved keys are encrypted with `KEYS_SECRET`. If you deployed before it existed, sync the Blueprint or add it to terry-web yourself, as a long random text. If it changes, everyone has to paste their keys again.
 - Terry sends no email. If someone forgets their password, run `npm run reset-password -- person@example.com` with your `MONGODB_URI` in `.env`.
 
+## Problem reports
+
+The page `/about` explains Terry and has a form to report problems. Reports are saved in the database, each with a status, and only the owner can read them, at `/reports`. The owner also gets an email for each new one, if email is set up. One person can send ten a day.
+
 ## How it works
 
 ```text
