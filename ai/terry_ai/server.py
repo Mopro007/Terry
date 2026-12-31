@@ -9,10 +9,11 @@ from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, SecretStr
 
-from . import agent, animations, jobs, picture, runner
+from . import agent, animations, fields, jobs, picture, runner
 from .config import LOCAL_WEB, shared_secret
 from .keys import OWNER, PROVIDERS, Keys
 from .papers import PaperError
+from .prompts import Speaker
 from .providers import ModelError, Usage, check_key
 
 logging.basicConfig(level=logging.INFO)
@@ -50,6 +51,7 @@ class ScriptBody(AiBody):
     model: str
     examples: list[str] = []
     structure: str = ""
+    speaker: Speaker
 
 
 class RewriteBody(ScriptBody):
@@ -61,6 +63,11 @@ class ReviewBody(AiBody):
     paper: dict
     model: str
     script: dict
+
+
+class FieldBody(AiBody):
+    description: str
+    model: str = ""
 
 
 class Word(BaseModel):
@@ -81,6 +88,7 @@ class ChatBody(AiBody):
     model: str
     messages: list[dict]
     script: str | None = None
+    speaker: Speaker
     web_url: str = LOCAL_WEB
 
 
@@ -117,15 +125,29 @@ def test_key(body: CheckKeyBody) -> dict:
     return {"result": {"ok": True}}
 
 
+@app.post("/field", dependencies=[Guard])
+def field(body: FieldBody) -> dict:
+    return answer(fields.plan(body.keys, body.description, body.model))
+
+
 @app.post("/script", dependencies=[Guard])
 def script(body: ScriptBody) -> dict:
-    return answer(jobs.write_script(body.keys, body.paper, body.model, body.examples, body.structure))
+    return answer(jobs.write_script(body.keys, body.paper, body.model, body.examples, body.structure, body.speaker))
 
 
 @app.post("/rewrite", dependencies=[Guard])
 def rewrite(body: RewriteBody) -> dict:
     return answer(
-        jobs.rewrite(body.keys, body.paper, body.model, body.examples, body.spoken, body.instruction, body.structure)
+        jobs.rewrite(
+            body.keys,
+            body.paper,
+            body.model,
+            body.examples,
+            body.spoken,
+            body.instruction,
+            body.structure,
+            body.speaker,
+        )
     )
 
 
@@ -151,6 +173,8 @@ def paper_picture(body: PictureBody) -> dict:
 
 @app.post("/chat", dependencies=[Guard])
 def chat(body: ChatBody) -> StreamingResponse:
-    events = agent.chat(body.keys, body.user, body.paper, body.messages, body.script, body.model, body.web_url)
+    events = agent.chat(
+        body.keys, body.user, body.paper, body.messages, body.script, body.model, body.web_url, body.speaker
+    )
     lines = (json.dumps(event, ensure_ascii=False) + "\n" for event in events)
     return StreamingResponse(lines, media_type="application/x-ndjson")

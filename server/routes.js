@@ -4,12 +4,13 @@ import mongoose from 'mongoose'
 import * as ai from './ai.js'
 import * as animations from './animations.js'
 import * as auth from './auth.js'
-import { BRIEF_MODELS, config, DEFAULT_KEYWORDS, DEFAULT_RUBRIC, modelName, MODELS, providerOf } from './config.js'
+import { BRIEF_MODELS, config, modelName, MODELS, providerOf } from './config.js'
 import { Chat, Event, Paper, PERSONAL, Run, Score, Script, Settings, User } from './db.js'
 import { HttpError } from './errors.js'
+import { fieldKey, FIELDS, fieldOf, FIRST_FIELD, MAX_FIELD, OWN_FIELD, ownField, partOf, ratedIn } from './fields.js'
 import { checkFormat, keyEndings, PROVIDERS, removeKey, saveKey } from './keys.js'
 import { pagePicture } from './pictures.js'
-import { checkAi, currentWeights, finishedRuns, isChecking, removeSamples, SOURCE_NAMES, startRun } from './runs.js'
+import { checkAi, currentWeights, finishedRuns, isChecking, removeSamples, restartRun, SOURCE_NAMES, startFirstRun, startRun } from './runs.js'
 import { validRunTime } from './schedule.js'
 import { defaultWeights, MIN_RELEVANCE, total } from './scoring.js'
 import * as scripts from './scripts.js'
@@ -126,7 +127,7 @@ function row(score, weights, runId) {
   const parts = { appeal: score.appeal, relevance: score.relevance, buzz: listed.buzz ?? 50, citations: listed.citations ?? null }
   return {
     ...paper, id: paper._id, _id: undefined, authors: paper.authors.slice(0, 6), moreAuthors: Math.max(0, paper.authors.length - 6),
-    area: score.area, tags: score.tags, brief: score.brief || '', relevanceReason: score.relevanceReason, appealReason: score.appealReason,
+    part: score.part ?? partOf(FIRST_FIELD, score.area), tags: score.tags, brief: score.brief || '', relevanceReason: score.relevanceReason, appealReason: score.appealReason,
     rating: score.rating, rising: Boolean(listed.rising), sample: Boolean(score.sample), parts, total: total(parts, weights),
   }
 }
@@ -290,7 +291,7 @@ api.post('/papers/:id/chat', async (req, res) => {
     await ai.needKey(req.user._id, settings.chatModel, score.sample)
     const answer = await ai.call(req.user._id, '/chat', {
       user: String(req.user._id),
-      paper: scripts.forPython(paper), model: settings.chatModel, script: script?.hook ? scripts.spoken(script) : null,
+      paper: scripts.forPython(paper), model: settings.chatModel, script: script?.hook ? scripts.spoken(script) : null, speaker: await scripts.speakerOf(req.user._id),
       messages: [...history, { role: 'user', content: question }], web_url: config.webUrl,
     })
 
@@ -391,8 +392,9 @@ api.get('/trends', async (req, res) => {
   const userId = req.user._id
   const weeks = Math.min(Math.max(Number.parseInt(req.query.weeks, 10) || 12, 4), 26)
   const start = Date.now() - weeks * WEEK
+  const field = ratedIn(fieldOf(await Settings.findOne({ userId }).lean()))
   const [scores, runs, posted, weights] = await Promise.all([
-    Score.find({ userId, relevance: { $gte: MIN_RELEVANCE }, createdAt: { $gte: new Date(start) } }, 'tags createdAt').lean(),
+    Score.find({ userId, field, relevance: { $gte: MIN_RELEVANCE }, createdAt: { $gte: new Date(start) } }, 'tags createdAt').lean(),
     Run.countDocuments({ userId, status: 'done' }),
     Script.find({ userId, status: 'posted', views: { $ne: null } }).populate('paper', PAPER_FIELDS).lean(),
     weightsOf(userId),
@@ -419,6 +421,10 @@ api.get('/trends', async (req, res) => {
 
 // ---------- settings ----------
 
+const fieldView = ({ id, name, about, description, thin, areas, topics }) => ({
+  id, name, about, description: description ?? '', thin: Boolean(thin), areas: areas.map((a) => a.name), topics: topics.slice(0, 8),
+})
+
 async function settingsView(userId) {
   const [s, runs, spent, picks, has, endings] = await Promise.all([
     Settings.findOne({ userId }).lean(), finishedRuns(userId), ai.spentThisMonth(userId),
@@ -438,10 +444,12 @@ async function settingsView(userId) {
     provider, name, ending: endings[provider] ?? null, shared: has[provider] && !endings[provider],
   }))
   const { _id, __v, userId: _u, createdAt, updatedAt, ...values } = s
+  const field = fieldOf(s)
   return {
     // lean() skips the schema defaults, and older accounts don't have these fields.
-    scriptStyle: HOME, ownStructure: '', animationModel: 'claude-sonnet-5-6', ...values, weights: s.weights ?? defaultWeights(runs), customWeights: Boolean(s.weights), spent, wins: Object.values(wins), keys,
-    models: MODELS, briefModels: BRIEF_MODELS, styles: STYLES, defaults: { keywords: DEFAULT_KEYWORDS, rubric: DEFAULT_RUBRIC, weights: defaultWeights(runs) },
+    scriptStyle: HOME, ownStructure: '', animationModel: 'claude-sonnet-5-6', voice: null, ...values, field: fieldView(field), weights: s.weights ?? defaultWeights(runs), customWeights: Boolean(s.weights), spent, wins: Object.values(wins), keys,
+    models: MODELS, briefModels: BRIEF_MODELS, styles: STYLES, fields: FIELDS.map(fieldView),
+    defaults: { keywords: field.keywords, rubric: field.rubric, weights: defaultWeights(runs) },
   }
 }
 
@@ -484,6 +492,47 @@ const CHECKS = {
 api.put('/settings', async (req, res) => {
   const update = Object.fromEntries(Object.entries(req.body).filter(([k]) => k in CHECKS).map(([k, v]) => [k, CHECKS[k](v)]))
   await Settings.updateOne({ userId: req.user._id }, { $set: update })
+  res.json(await settingsView(req.user._id))
+})
+
+// ---------- field and voice ----------
+
+/** `{ id }` for a ready field, or `{ id: 'own', description }`. The person's own AI key pays for setting that up. */
+api.put('/field', async (req, res) => {
+  const userId = req.user._id
+  const settings = await Settings.findOne({ userId }).lean()
+  let field
+  if (req.body.id === OWN_FIELD) {
+    const description = text(req.body.description, MAX_FIELD, `Describe your field in up to ${MAX_FIELD} characters.`)
+    if (settings.field?.description === description) field = settings.field
+    else {
+      if ((await ai.access(userId)).sample) throw new HttpError(400, ai.NO_KEY)
+      await ai.checkLimit(userId)
+      field = ownField(description, await ai.ask(userId, '/field', { description, model: settings.briefModel }))
+    }
+  } else {
+    field = FIELDS.find((f) => f.id === req.body.id)
+    if (!field) throw new HttpError(400, 'Choose a field from the list, or describe your own.')
+  }
+  const changed = !settings.field || fieldKey(field) !== fieldKey(fieldOf(settings))
+  if (changed) {
+    await Settings.updateOne({ userId }, { field: field.id === OWN_FIELD ? field : { id: field.id }, keywords: field.keywords, rubric: field.rubric })
+    await restartRun(userId)
+  }
+  res.json(await settingsView(userId))
+})
+
+export const MAX_VOICE = 1500
+export const MAX_SAMPLE = 5000
+
+/** How the person talks, for their scripts. Two empty texts mean a plain voice, or the built-in one for the owner. */
+api.put('/voice', async (req, res) => {
+  const read = (value, max, name) => {
+    if (typeof (value ?? '') !== 'string' || (value ?? '').length > max) throw new HttpError(400, `${name} can have up to ${max.toLocaleString('en')} characters.`)
+    return (value ?? '').trim()
+  }
+  const voice = { about: read(req.body.about, MAX_VOICE, 'The description'), sample: read(req.body.sample, MAX_SAMPLE, 'The sample') }
+  await Settings.updateOne({ userId: req.user._id }, { voice })
   res.json(await settingsView(req.user._id))
 })
 

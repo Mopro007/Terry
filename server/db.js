@@ -1,7 +1,8 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import mongoose from 'mongoose'
-import { config, DEFAULT_KEYWORDS, DEFAULT_RUBRIC, ROOT } from './config.js'
+import { config, ROOT } from './config.js'
+import { FIRST_FIELD } from './fields.js'
 
 const { Schema } = mongoose
 const { ObjectId, Mixed } = Schema.Types
@@ -40,8 +41,12 @@ export const Settings = model('Settings', {
   runDay: { type: Number, default: 0 }, // 0 is Sunday
   runTime: { type: String, default: '08:00' },
   timezone: { type: String, default: 'Asia/Baghdad' },
-  keywords: { type: [String], default: () => [...DEFAULT_KEYWORDS] },
-  rubric: { type: String, default: DEFAULT_RUBRIC },
+  // { id } of a ready field, or everything about one the person described. null: not chosen, which means the first one.
+  field: { type: Mixed, default: null },
+  keywords: { type: [String], default: () => [...FIRST_FIELD.keywords] },
+  rubric: { type: String, default: FIRST_FIELD.rubric },
+  // { about, sample }: how the person talks. null: not asked yet, or the owner, whose voice is built in.
+  voice: { type: Mixed, default: null },
   weights: { type: Mixed, default: null }, // null: the plan's weights, which change after four weeks
   briefModel: { type: String, default: 'auto' },
   scriptModel: { type: String, default: 'claude-opus-5-6' },
@@ -86,7 +91,9 @@ export const Score = model(
     relevanceReason: String,
     appeal: Number,
     appealReason: String,
-    area: { type: String, enum: ['core', 'bci', 'brain_data', 'other'] },
+    field: String, // which field it was rated for; nothing on ratings from before people could choose
+    area: String, // the part of that field, or 'other'
+    part: { type: Mixed, default: null }, // the same part as { name, shape }
     tags: [String],
     brief: String,
     rating: { type: Number, default: 0 },
