@@ -86,11 +86,11 @@ def arxiv(client: httpx2.Client, days: int, keywords: list[str]) -> list[dict]:
     return list(papers.values())
 
 
-def huggingface_week(client: httpx2.Client, week: str) -> list[dict]:
+def huggingface_day(client: httpx2.Client, day: str) -> list[dict]:
     items = []
     for page in range(HUGGINGFACE_MAX_PAGES):
         response = client.get(
-            "https://huggingface.co/api/daily_papers", params={"week": week, "limit": HUGGINGFACE_PAGE, "p": page}
+            "https://huggingface.co/api/daily_papers", params={"date": day, "limit": HUGGINGFACE_PAGE, "p": page}
         )
         response.raise_for_status()
         items += response.json()
@@ -100,11 +100,12 @@ def huggingface_week(client: httpx2.Client, week: str) -> list[dict]:
 
 
 def huggingface(client: httpx2.Client, days: int, keywords: list[str]) -> list[dict]:
-    """Every daily paper of the week. Those outside the niche only lend their upvotes to papers found elsewhere."""
+    """Every daily paper of the last days. Those outside the niche only lend their upvotes to papers found elsewhere."""
     papers = {}
     now = datetime.now(UTC)
-    for week in {f"{d.isocalendar().year}-W{d.isocalendar().week:02d}" for d in (now, now - timedelta(days=days - 1))}:
-        for item in huggingface_week(client, week):
+    # Day by day, because Hugging Face numbers its weeks differently and has no week 53.
+    for ago in range(days):
+        for item in huggingface_day(client, f"{now - timedelta(days=ago):%Y-%m-%d}"):
             paper = item.get("paper", {})
             title, abstract = squeeze(paper.get("title")), squeeze(paper.get("summary"))
             if not paper.get("id") or not abstract:

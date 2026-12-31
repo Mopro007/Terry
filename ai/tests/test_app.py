@@ -1,6 +1,7 @@
 """The service as Express sees it, in sample mode, plus the run loop and the source parsers."""
 
 import json
+from datetime import UTC, datetime
 
 import httpx2
 import pytest
@@ -224,3 +225,14 @@ def test_the_chat_searches_only_the_papers_of_its_user():
     agent.run_tool("search_library", {"query": "eeg", "user": "someone else"}, express, "u1")
     agent.run_tool("get_paper", {"paper_id": "p&user=u2"}, express, "u1")
     assert asked == ["u1", "u1"]
+
+
+def test_huggingface_asks_for_each_day():
+    asked = []
+
+    def answer(request):
+        asked.append(request.url.params["date"])
+        return httpx2.Response(200, json=[])
+
+    sources.huggingface(httpx2.Client(transport=httpx2.MockTransport(answer)), 8, sources.KEYWORDS)
+    assert len(set(asked)) == 8 and max(asked) == f"{datetime.now(UTC):%Y-%m-%d}"
