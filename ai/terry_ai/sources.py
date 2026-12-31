@@ -4,23 +4,14 @@ import re
 import time
 import xml.etree.ElementTree as ET
 from datetime import UTC, datetime, timedelta
+from functools import partial
 
 import httpx2
 
 from .papers import ARXIV, ARXIV_DELAY_SECONDS, ATOM
 
-KEYWORDS = [
-    "spiking neural network", "neuromorphic", "hippocampus", "hippocampal", "predictive coding", "brain-inspired",
-    "synaptic plasticity", "dendritic", "brain-computer interface", "brain-machine interface", "neural decoding",
-    "intracortical", "EEG", "fMRI", "connectome",
-]  # fmt: skip
-AI_WORDS = [
-    "neural network", "deep learning", "machine learning", "artificial intelligence", "language model",
-    "reinforcement learning", "transformer", "foundation model", "decoder", "brain-computer", "brain-machine",
-]  # fmt: skip
-AI_CATEGORIES = ["cs.AI", "cs.LG", "cs.CL", "cs.CV", "cs.RO", "cs.HC", "eess.SP"]
 ARXIV_PAGE = 150
-BIORXIV_MAX_PAGES = 20
+PREPRINT_MAX_PAGES = 20  # for each category, 30 papers a page
 HUGGINGFACE_PAGE, HUGGINGFACE_MAX_PAGES = 100, 10
 
 
@@ -62,20 +53,23 @@ def parse_arxiv_feed(xml: str) -> list[dict]:
     return papers
 
 
-def arxiv(client: httpx2.Client, days: int, keywords: list[str]) -> list[dict]:
+def arxiv(client: httpx2.Client, days: int, search: dict) -> list[dict]:
+    """Every new paper of the `all` categories, and those of the `matching` ones that use a search word."""
     now = datetime.now(UTC)
     window = f"submittedDate:[{now - timedelta(days=days):%Y%m%d%H%M} TO {now:%Y%m%d%H%M}]"
-    phrases = " OR ".join(f'abs:"{k.replace(chr(34), "")}"' for k in keywords)
-    categories = " OR ".join(f"cat:{c}" for c in AI_CATEGORIES)
-    searches = ["cat:q-bio.NC", "cat:cs.NE"] + ([f"({categories}) AND ({phrases})"] if phrases else [])
+    phrases = " OR ".join(f'abs:"{k.replace(chr(34), "")}"' for k in search["keywords"])
+    categories = " OR ".join(f"cat:{c}" for c in search["matching"])
+    searches = [f"cat:{c}" for c in search["all"]]
+    if categories and phrases:
+        searches.append(f"({categories}) AND ({phrases})")
     papers: dict[str, dict] = {}
-    for i, search in enumerate(searches):
+    for i, query in enumerate(searches):
         if i:
             time.sleep(ARXIV_DELAY_SECONDS)
         response = client.get(
             f"{ARXIV}/api/query",
             params={
-                "search_query": f"({search}) AND {window}",
+                "search_query": f"({query}) AND {window}",
                 "sortBy": "submittedDate",
                 "sortOrder": "descending",
                 "max_results": ARXIV_PAGE,
@@ -99,8 +93,8 @@ def huggingface_day(client: httpx2.Client, day: str) -> list[dict]:
     return items
 
 
-def huggingface(client: httpx2.Client, days: int, keywords: list[str]) -> list[dict]:
-    """Every daily paper of the last days. Those outside the niche only lend their upvotes to papers found elsewhere."""
+def huggingface(client: httpx2.Client, days: int, search: dict) -> list[dict]:
+    """Every daily paper of the last days. Those outside the field only lend their upvotes to papers found elsewhere."""
     papers = {}
     now = datetime.now(UTC)
     # Day by day, because Hugging Face numbers its weeks differently and has no week 53.
@@ -120,54 +114,61 @@ def huggingface(client: httpx2.Client, days: int, keywords: list[str]) -> list[d
                 "publishedAt": paper.get("publishedAt"),
                 "upvotes": paper.get("upvotes") or 0,
                 "stars": paper.get("githubStars") or 0,
-                "nicheMatch": mentions(f"{title} {abstract}", keywords),
+                "nicheMatch": mentions(f"{title} {abstract}", search["keywords"]),
             }
     return list(papers.values())
 
 
-def biorxiv(client: httpx2.Client, days: int, keywords: list[str]) -> list[dict]:
+def preprints(server: str, client: httpx2.Client, days: int, search: dict) -> list[dict]:
+    """bioRxiv and medRxiv share one API. Only papers that use a search word are kept."""
     now = datetime.now(UTC)
     window = f"{now - timedelta(days=days):%Y-%m-%d}/{now:%Y-%m-%d}"
     papers: dict[str, dict] = {}
-    cursor = 0
-    for _ in range(BIORXIV_MAX_PAGES):
-        response = client.get(
-            f"https://api.biorxiv.org/details/biorxiv/{window}/{cursor}/json", params={"category": "neuroscience"}
-        )
-        response.raise_for_status()
-        page = response.json()
-        items = page.get("collection", [])
-        for item in items:
-            title, abstract = squeeze(item.get("title")), squeeze(item.get("abstract"))
-            if item.get("doi") and mentions(f"{title} {abstract}", AI_WORDS):
-                papers[item["doi"]] = {
-                    "source": "biorxiv",
-                    "doi": item["doi"].lower(),
-                    "title": title,
-                    "authors": [a.strip() for a in item.get("authors", "").split(";") if a.strip()][:30],
-                    "abstract": abstract,
-                    "url": f"https://www.biorxiv.org/content/{item['doi']}",
-                    "publishedAt": item.get("date"),
-                    "license": item.get("license"),
-                    "nicheMatch": True,
-                }
-        cursor += len(items)
-        total = int((page.get("messages") or [{}])[0].get("total") or 0)
-        if not items or cursor >= total:
-            break
+    for category in search["categories"]:
+        params = {} if category == "all" else {"category": category.replace(" ", "_")}
+        cursor = 0
+        for _ in range(PREPRINT_MAX_PAGES):
+            response = client.get(f"https://api.biorxiv.org/details/{server}/{window}/{cursor}/json", params=params)
+            response.raise_for_status()
+            page = response.json()
+            items = page.get("collection", [])
+            for item in items:
+                title, abstract = squeeze(item.get("title")), squeeze(item.get("abstract"))
+                if item.get("doi") and mentions(f"{title} {abstract}", search["keywords"]):
+                    papers[item["doi"]] = {
+                        "source": server,
+                        "doi": item["doi"].lower(),
+                        "title": title,
+                        "authors": [a.strip() for a in item.get("authors", "").split(";") if a.strip()][:30],
+                        "abstract": abstract,
+                        "url": f"https://www.{server}.org/content/{item['doi']}",
+                        "publishedAt": item.get("date"),
+                        "license": item.get("license"),
+                        "nicheMatch": True,
+                    }
+            cursor += len(items)
+            total = int((page.get("messages") or [{}])[0].get("total") or 0)
+            if not items or cursor >= total:
+                break
     return list(papers.values())
 
 
-SOURCES = {"arxiv": arxiv, "huggingface": huggingface, "biorxiv": biorxiv}
+SOURCES = {
+    "arxiv": arxiv,
+    "huggingface": huggingface,
+    "biorxiv": partial(preprints, "biorxiv"),
+    "medrxiv": partial(preprints, "medrxiv"),
+}
 
 
 def new_client() -> httpx2.Client:
     return httpx2.Client(timeout=45, follow_redirects=True, headers={"User-Agent": "terry-ai/1.0"})
 
 
-def fetch(source: str, days: int, keywords: list[str]) -> list[dict]:
+def fetch(source: str, days: int, search: dict) -> list[dict]:
+    """`search` comes from the person's field, in server/fields.js."""
     with new_client() as client:
-        return SOURCES[source](client, days, keywords or KEYWORDS)
+        return SOURCES[source](client, days, search)
 
 
 def hacker_news(client: httpx2.Client, paper: dict) -> int:

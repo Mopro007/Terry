@@ -23,7 +23,7 @@ def say(text: str) -> None:
 
 
 def write_script(paper: Paper, model: str) -> tuple[Script, Usage]:
-    return generate(OWNER, "Script", model, prompts.script_system(), prompts.script_prompt(paper), Script)
+    return generate(OWNER, "Script", model, prompts.script_system(prompts.HOME), prompts.script_prompt(paper), Script)
 
 
 def compare(paper: Paper, models: list[str], output: Path) -> tuple[Script, str, list[Usage]]:
@@ -65,7 +65,7 @@ def run_script(args: argparse.Namespace) -> None:
 
     say("Writing the brief...")
     brief_model = args.brief_model or ("gemini-3.5-flash-lite" if OWNER.get("gemini") else "claude-haiku-5-5")
-    brief, usage = generate(OWNER, "Brief", brief_model, prompts.BRIEF_SYSTEM, prompts.brief_prompt(paper), Brief)
+    brief, usage = generate(OWNER, "Brief", brief_model, prompts.brief_system(), prompts.brief_prompt(paper), Brief)
     usages = [usage]
 
     if args.compare:

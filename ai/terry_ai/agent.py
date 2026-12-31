@@ -104,7 +104,14 @@ def run_tool(name: str, raw: object, express: httpx2.Client, user: str) -> tuple
 
 
 def chat(
-    keys: Keys, user: str, saved: dict, history: list[dict], script: str | None, model: str, web_url: str
+    keys: Keys,
+    user: str,
+    saved: dict,
+    history: list[dict],
+    script: str | None,
+    model: str,
+    web_url: str,
+    speaker: prompts.Speaker,
 ) -> Iterator[dict]:
     """Yield events for the browser: text, tool, proposal, usage and error."""
     if keys.sample:
@@ -114,16 +121,23 @@ def chat(
         loops = {"claude": _claude_loop, "gemini": _gemini_loop, "gpt": _openai_loop}
         if not (loop := loops.get(model.split("-")[0])):
             raise ModelError(f"The paper chat does not know the model '{model}'. Choose one in Settings.")
-        yield from loop(keys, user, saved, history, script, model, web_url)
+        yield from loop(keys, user, saved, history, script, model, web_url, speaker)
     except ModelError as error:
         yield {"type": "error", "message": str(error)}
 
 
 def _claude_loop(
-    keys: Keys, user: str, saved: dict, history: list[dict], script: str | None, model: str, web_url: str
+    keys: Keys,
+    user: str,
+    saved: dict,
+    history: list[dict],
+    script: str | None,
+    model: str,
+    web_url: str,
+    speaker: prompts.Speaker,
 ) -> Iterator[dict]:
     client = claude_client(keys)
-    system = prompts.chat_system(load(saved), script)
+    system = prompts.chat_system(load(saved), script, speaker)
     tools = tool_definitions(bool(script))
     messages: list = [{"role": m["role"], "content": m["content"]} for m in history]
     headers = {"Authorization": f"Bearer {shared_secret()}"}
@@ -187,7 +201,14 @@ def _claude_loop(
 
 
 def _gemini_loop(
-    keys: Keys, user: str, saved: dict, history: list[dict], script: str | None, model: str, web_url: str
+    keys: Keys,
+    user: str,
+    saved: dict,
+    history: list[dict],
+    script: str | None,
+    model: str,
+    web_url: str,
+    speaker: prompts.Speaker,
 ) -> Iterator[dict]:
     """The same loop in Gemini's format."""
     declarations = [
@@ -197,7 +218,7 @@ def _gemini_loop(
         for tool in tool_definitions(bool(script))
     ]
     config = genai_types.GenerateContentConfig(
-        system_instruction=[block["text"] for block in prompts.chat_system(load(saved), script)],
+        system_instruction=[block["text"] for block in prompts.chat_system(load(saved), script, speaker)],
         max_output_tokens=MAX_OUTPUT_TOKENS,
         tools=[genai_types.Tool(function_declarations=declarations)],
         automatic_function_calling=genai_types.AutomaticFunctionCallingConfig(disable=True),
@@ -255,7 +276,14 @@ def _gemini_loop(
 
 
 def _openai_loop(
-    keys: Keys, user: str, saved: dict, history: list[dict], script: str | None, model: str, web_url: str
+    keys: Keys,
+    user: str,
+    saved: dict,
+    history: list[dict],
+    script: str | None,
+    model: str,
+    web_url: str,
+    speaker: prompts.Speaker,
 ) -> Iterator[dict]:
     """The same loop in OpenAI's format."""
     tools = [
@@ -268,7 +296,7 @@ def _openai_loop(
         }
         for tool in tool_definitions(bool(script))
     ]
-    system = "\n\n".join(block["text"] for block in prompts.chat_system(load(saved), script))
+    system = "\n\n".join(block["text"] for block in prompts.chat_system(load(saved), script, speaker))
     messages: list = [{"role": m["role"], "content": m["content"]} for m in history]
     headers = {"Authorization": f"Bearer {shared_secret()}"}
     with openai_client(keys) as client, httpx2.Client(base_url=web_url, headers=headers, timeout=30) as express:

@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { leave, useTyped } from './motion.js'
 
-export const AREAS = { core: 'Brain-inspired AI', bci: 'Brain-computer interfaces', brain_data: 'AI for brain data' }
 export const STATUS = {
   pick: 'Two drafts, pick one', draft: 'Waiting for your review', approved: 'Approved, ready to record', filmed: 'Filmed', posted: 'Posted',
 }
@@ -260,7 +259,8 @@ export const Parts = ({ parts, weights }) => (
   </dl>
 )
 
-export const Dot = ({ area }) => <i className={`dot a-${area}`} aria-hidden="true" />
+/** The shape shows the part of the field: filled, outline or dotted, and a short line for everything else. */
+export const Dot = ({ part }) => <i className={`dot part-${part?.shape}`} aria-hidden="true" />
 
 export async function copy(text) {
   try {

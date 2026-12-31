@@ -31,7 +31,7 @@ export const TERMS = [
   ['Your data', [
     'Terry stores your email address, a scrambled form of your password, your encrypted keys, your settings, and your papers, ratings, scripts, chats and AI usage. For one day it also keeps a scrambled form of your internet address when you ask for a code, and it keeps the one you signed up from with your account. Both are only there to limit abuse.',
     'Your videos stay on your device. Terry never uploads them. When you ask for animations, the words you say in the video go to your AI provider as text.',
-    'These companies process data for Terry: Render runs the app, MongoDB Atlas stores the database, Google sends the emails, and your AI provider gets the papers, scripts and questions it works on. Captions and songs are downloaded to your device from Hugging Face. On its free tier, Google may use what you send to Gemini to improve its products.',
+    'These companies process data for Terry: Render runs the app, MongoDB Atlas stores the database, Google sends the emails, and your AI provider gets the papers, scripts and questions it works on, and what you wrote about your field and your voice. Captions and songs are downloaded to your device from Hugging Face. On its free tier, Google may use what you send to Gemini to improve its products.',
     'The owner can see your email address, when you joined and were last active, your account’s status, which providers you have connected, and how much you used Terry. The owner’s pages never show your keys, scripts, papers, chats or videos.',
     'Terry has no ads and does not sell your data. It uses one cookie, which keeps you signed in. You can download your data in the dashboard. When you delete your account, your data is deleted from the database.',
   ]],

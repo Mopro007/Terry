@@ -98,8 +98,10 @@ def fetch_pdf(saved: dict) -> bytes | None:
     """The PDF of a paper Terry has saved. None when there is none that Terry may use."""
     if saved.get("arxivId"):
         url = f"{ARXIV}/pdf/{parse_arxiv_id(saved['arxivId'])}"
-    elif saved.get("source") == "biorxiv" and (saved.get("license") or "").lower().startswith(OPEN_LICENSES):
-        url = f"https://www.biorxiv.org/content/{saved['doi']}.full.pdf"
+    elif saved.get("source") in ("biorxiv", "medrxiv") and (saved.get("license") or "").lower().startswith(
+        OPEN_LICENSES
+    ):
+        url = f"https://www.{saved['source']}.org/content/{saved['doi']}.full.pdf"
     else:
         return None
     try:

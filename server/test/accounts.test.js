@@ -146,6 +146,11 @@ describe('whose key pays', () => {
     for (const place of [text, saved, (await ada.get('/api/export')).text, (await ada.get('/api/session')).text]) expect(place).not.toContain('adas-own')
   })
   it('opens Terry and starts the first run once she agrees to the current terms', async () => {
+    expect((await ada.get('/api/session')).body.step).toBe('field')
+    await ada.post('/api/terms').send({ version: VERSION }).expect(409)
+    await ada.put('/api/field').send({ id: 'ai-neuro' }).expect(200)
+    expect((await ada.get('/api/session')).body.step).toBe('voice')
+    await ada.put('/api/voice').send({ about: '', sample: '' }).expect(200)
     expect((await ada.get('/api/session')).body.step).toBe('terms')
     await ada.get('/api/papers').expect(403)
     await runs.tick(new Date(Date.now() + 8 * 86_400_000)) // no weekly run before that

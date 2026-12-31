@@ -38,17 +38,6 @@ export function checkConfig() {
   if (missing.length) throw new Error(`Set these environment variables: ${missing.map(([name]) => name).join(', ')}`)
 }
 
-// Same defaults as ai/terry_ai/sources.py and prompts.py. Here they are the starting point you edit in Settings.
-export const DEFAULT_KEYWORDS = [
-  'spiking neural network', 'neuromorphic', 'hippocampus', 'hippocampal', 'predictive coding', 'brain-inspired',
-  'synaptic plasticity', 'dendritic', 'brain-computer interface', 'brain-machine interface', 'neural decoding',
-  'intracortical', 'EEG', 'fMRI', 'connectome',
-]
-export const DEFAULT_RUBRIC = `- 75 to 100: core. New AI inspired by a neuroscience discovery, such as spiking networks or hippocampus-inspired memory. Area: core
-- 55 to 85: brain-computer interfaces that use AI. Area: bci
-- 55 to 85: AI used to analyze brain data. Area: brain_data
-- Under 50: general AI, or neuroscience with no AI link. Area: other`
-
 /** Models you can choose in the app. The cost is a measured estimate for one script with its review. */
 export const MODELS = [
   { id: 'claude-opus-5-6', name: 'Claude Opus 5.6', provider: 'claude', about: 'about $0.32' },
