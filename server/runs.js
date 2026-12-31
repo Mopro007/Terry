@@ -7,6 +7,7 @@ import * as ai from './ai.js'
 import { config } from './config.js'
 import { Chat, Found, Paper, Run, Score, Script, Settings, User } from './db.js'
 import { HttpError } from './errors.js'
+import { stepOf } from './onboarding.js'
 import { lastDue } from './schedule.js'
 import { buzzScores, citationScores, defaultWeights, isRising, MIN_RELEVANCE, rawBuzz, total } from './scoring.js'
 
@@ -44,6 +45,12 @@ export async function startRun(userId, trigger) {
   }
   kick(run._id) // in the background: waking the AI service can take a minute
   return run
+}
+
+/** For a new account, once everything the search needs is known. */
+export async function startFirstRun(userId) {
+  if (await Run.exists({ userId })) return
+  await startRun(userId, 'first').catch((error) => console.warn(error.message))
 }
 
 export async function kick(runId) {
@@ -88,7 +95,7 @@ export async function tick(now = new Date()) {
       const due = lastDue(settings, now)
       if (due < user.createdAt) continue
       if (await Run.exists({ userId: user._id, createdAt: { $gte: due } })) continue
-      if ((await ai.access(user._id)).sample) continue
+      if ((await stepOf(user)) || (await ai.access(user._id)).sample) continue
       await startRun(user._id, 'schedule').then(() => (running += 1), (error) => console.warn(error.message))
     }
   } finally {

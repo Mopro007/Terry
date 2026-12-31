@@ -71,6 +71,7 @@ export async function requireUser(req, _res, next) {
   next()
 }
 
+export const SUSPENDED = 'This account is suspended. Please contact the owner of Terry.'
 export const ownerOnly = (req, _res, next) => next(req.user.owner ? undefined : new HttpError(403, 'Only the owner of this Terry can do that.'))
 
 /** Other websites must not be able to act with your cookie. */

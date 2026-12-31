@@ -2,7 +2,8 @@ import { useState } from 'react'
 import { put, useData } from './api.js'
 import { attempt, Band, day, Loading, Problem, toast } from './ui.jsx'
 
-const STATUS = { active: 'Active', quiet: 'Quiet', no_key: 'No AI key', suspended: 'Suspended' }
+const STATUS = { active: 'Active', quiet: 'Quiet', setup: 'Setting up', suspended: 'Suspended' }
+const STEP = { key: 'AI key', field: 'their field', voice: 'their voice', terms: 'the terms' }
 const FILTERS = [['all', 'Everyone'], ...Object.entries(STATUS)]
 const DAY = 86_400_000
 const number = (n) => new Intl.NumberFormat('en').format(n)
@@ -123,7 +124,7 @@ function People({ people, period, onData }) {
       <h2>
         People<span className="count">{people.length}</span>
       </h2>
-      <p className="soft sm">Active means they opened Terry in the last 7 days. AI requests and cost are from the last {period} days, and the rest is since they joined.</p>
+      <p className="soft sm">Active means they opened Terry in the last 7 days. Setting up means they haven’t finished signing up, or they removed their last AI key. AI requests and cost are from the last {period} days, and the rest is since they joined.</p>
       <input type="search" aria-label="Search by email" placeholder="Search by email" value={search} onChange={(e) => setSearch(e.target.value)} />
       <div className="chips" role="group" aria-label="Status">
         {FILTERS.map(([key, name]) => (
@@ -142,7 +143,7 @@ function People({ people, period, onData }) {
   )
 }
 
-function Person({ id, email, owner, joinedAt, seenAt, status, keys, searches, scripts, questions, requests, cost, onData }) {
+function Person({ id, email, owner, joinedAt, seenAt, status, step, keys, searches, scripts, questions, requests, cost, onData }) {
   const [asking, setAsking] = useState(false)
   const [busy, setBusy] = useState(false)
   const change = async (suspended) => {
@@ -164,7 +165,8 @@ function Person({ id, email, owner, joinedAt, seenAt, status, keys, searches, sc
         <p className="sm">
           <b className={status === 'active' ? 'on' : ''}>{STATUS[status]}</b> {owner && 'You, the owner. '}
           <span className="soft">
-            {seenAt ? `Last here ${ago(seenAt)}.` : 'Last visit unknown.'} Joined {ago(joinedAt)}. {keys.length ? `Keys: ${keys.join(', ')}.` : 'No key connected.'}
+            {seenAt ? `Last here ${ago(seenAt)}.` : 'Last visit unknown.'} Joined {ago(joinedAt)}. {status === 'setup' && `Next step: ${STEP[step] ?? step}. `}
+            {keys.length ? `Keys: ${keys.join(', ')}.` : 'No key connected.'}
           </span>
         </p>
       </div>

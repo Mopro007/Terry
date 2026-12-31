@@ -1,7 +1,8 @@
 /** The owner's admin page: Moe owns this Terry, and Ada joined it. */
 import request from 'supertest'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { startApp } from './helpers.js'
+import { VERSION } from '../../web/src/terms.js'
+import { startApp, until } from './helpers.js'
 
 const PASSWORD = 'a long password'
 const DAY = 86_400_000
@@ -13,11 +14,11 @@ beforeAll(async () => {
   await t.agent.post('/api/setup').send({ email: 'moe@example.com', password: PASSWORD }).expect(201)
   owner = await t.db.User.findOne({ owner: true }).lean()
   await runs.checkAi()
-  const { code } = (await t.agent.post('/api/invite')).body
   ada = request.agent(t.app)
-  await ada.post('/api/signup').send({ email: 'ada@example.com', password: PASSWORD, invite: code }).expect(201)
+  await t.join(ada, 'ada@example.com', PASSWORD)
   guest = await t.db.User.findOne({ email: 'ada@example.com' }).lean()
   await ada.put('/api/keys/claude').send({ key: 'sk-ant-adas-own-secret-key-1234' }).expect(200)
+  await ada.post('/api/terms').send({ version: VERSION }).expect(200)
   await t.db.Run.deleteMany({})
 })
 afterAll(() => t.stop())
@@ -66,7 +67,7 @@ describe('what it shows', () => {
     expect(body.runs).toEqual({ all: 2, failed: 1 })
     for (const secret of ['ecret', '1234', 'assword']) expect(text).not.toContain(secret)
   })
-  it('says who is quiet and who has no key', async () => {
+  it('says who is quiet and who is still setting up', async () => {
     await t.db.User.updateOne({ _id: guest._id }, { lastSeenAt: new Date(Date.now() - 9 * DAY) })
     let { body } = await t.agent.get('/api/admin')
     expect(adaIn(body).status).toBe('quiet')
@@ -79,8 +80,11 @@ describe('what it shows', () => {
     expect(Date.now() - (await t.db.User.findById(guest._id).lean()).lastSeenAt).toBeLessThan(5000)
     const saved = await t.db.AiKey.find(mineOnly()).lean()
     await t.db.AiKey.deleteMany(mineOnly())
-    expect(adaIn((await t.agent.get('/api/admin')).body).status).toBe('no_key')
+    expect(adaIn((await t.agent.get('/api/admin')).body)).toMatchObject({ status: 'setup', step: 'key' })
     await t.db.AiKey.insertMany(saved)
+    await t.db.User.updateOne({ _id: guest._id }, { terms: null })
+    expect(adaIn((await t.agent.get('/api/admin')).body)).toMatchObject({ status: 'setup', step: 'terms' })
+    await t.db.User.updateOne({ _id: guest._id }, { terms: { version: VERSION, at: new Date() } })
   })
 })
 const mineOnly = () => ({ userId: guest._id })
@@ -105,6 +109,13 @@ describe('suspending', () => {
     const login = (password) => request(t.app).post('/api/login').send({ email: 'ada@example.com', password })
     expect((await login(PASSWORD).expect(403)).body.error).toMatch(/suspended/)
     await login('a wrong password').expect(401) // says nothing about the account
+
+    const mails = t.ai.mails.length
+    await request(t.app).post('/api/password/code').send({ email: 'ada@example.com' }).expect(204)
+    await until(() => t.ai.mails.length > mails)
+    const change = await request(t.app).post('/api/password').send({ email: 'ada@example.com', password: 'another password', code: t.code() }).expect(403)
+    expect(change.body.error).toMatch(/suspended/)
+    await login('another password').expect(401)
 
     const ai = await import('../ai.js')
     t.ai.calls.length = 0

@@ -9,6 +9,7 @@ import { modelName } from './config.js'
 import { AiKey, Chat, Run, Script, Session, Usage, User } from './db.js'
 import { HttpError } from './errors.js'
 import { PROVIDERS } from './keys.js'
+import { stepOf } from './onboarding.js'
 import { stopRuns } from './runs.js'
 
 const DAY = 86_400_000
@@ -32,16 +33,16 @@ function weekly(dates, now) {
   return counts
 }
 
-function statusOf({ suspendedAt, seen, keys }, now) {
+function statusOf({ suspendedAt, seen, step }, now) {
   if (suspendedAt) return 'suspended'
-  if (!keys.length) return 'no_key'
+  if (step) return 'setup'
   return seen && now - seen < WEEK ? 'active' : 'quiet'
 }
 
 async function view(now = Date.now()) {
   const recent = { createdAt: { $gte: new Date(now - PERIOD * DAY) } }
   const [users, owned, sessions, runs, scripts, questions, usage, work, models, requests, weekRuns, failedRuns] = await Promise.all([
-    User.find({}, 'email owner createdAt lastSeenAt suspendedAt').lean(),
+    User.find({}, '-passwordHash').lean(),
     AiKey.find({}, 'userId provider').lean(),
     // Accounts from before lastSeenAt: when they last signed in.
     byPerson(Session, { $group: { _id: '$userId', at: { $max: '$createdAt' } } }),
@@ -57,15 +58,17 @@ async function view(now = Date.now()) {
   ])
   // The owner's keys can also be in terry-ai's environment.
   const owner = users.find((u) => u.owner)
+  const steps = new Map(await Promise.all(users.map(async (u) => [String(u._id), await stepOf(u)])))
   const shared = owner ? await access(owner._id) : {}
 
   const people = users.map((u) => {
     const id = String(u._id)
     const has = new Set(owned.filter((k) => String(k.userId) === id).map((k) => k.provider))
     const keys = Object.keys(PROVIDERS).filter((p) => has.has(p) || (u.owner && shared[p])).map((p) => PROVIDERS[p])
+    const step = steps.get(id)
     const seen = u.lastSeenAt ?? sessions.get(id)?.at ?? null
     return {
-      id, email: u.email, owner: Boolean(u.owner), joinedAt: u.createdAt, seenAt: seen, keys, status: statusOf({ ...u, seen, keys }, now),
+      id, email: u.email, owner: Boolean(u.owner), joinedAt: u.createdAt, seenAt: seen, keys, step, status: statusOf({ ...u, seen, step }, now),
       searches: runs.get(id)?.n ?? 0, scripts: scripts.get(id)?.n ?? 0, questions: questions.get(id)?.n ?? 0,
       requests: usage.get(id)?.n ?? 0, cost: usage.get(id)?.cost ?? 0,
     }

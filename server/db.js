@@ -13,11 +13,12 @@ const model = (name, fields, options = {}) =>
 export const User = model('User', {
   email: { type: String, required: true, unique: true, lowercase: true, trim: true },
   passwordHash: { type: String, required: true },
-  // The owner set Terry up. Only the owner can invite people and use the AI keys from the environment.
+  // The owner set Terry up. Only the owner can use the AI keys from the environment.
   owner: { type: Boolean, default: false },
   lastSeenAt: Date, // when they last used Terry, at most ten minutes behind
   suspendedAt: Date, // set by the owner: no sign-in, no runs and no AI until it is removed
-  invite: String, // the owner's: the code in the current invite link, if there is one
+  signupIp: { type: String, index: true }, // hashed, for the daily limit on new accounts
+  terms: { type: Mixed, default: null }, // { version, at }: the terms this person agreed to
 })
 // Two people opening a new Terry at once must not both become the owner.
 User.schema.index({ owner: 1 }, { unique: true, name: 'one_owner', partialFilterExpression: { owner: true } })
@@ -37,6 +38,22 @@ export const Session = model('Session', {
   expiresAt: { type: Date, required: true, index: { expireAfterSeconds: 0 } },
 })
 
+/** A code sent by email. `email` is kept for a day, to limit how many codes one address or device can ask for. */
+export const Code = model('Code', {
+  email: { type: String, required: true, index: true },
+  purpose: { type: String, enum: ['signup', 'password'], required: true },
+  hash: { type: String, required: true },
+  ip: { type: String, index: true }, // hashed
+  tries: { type: Number, default: 0 },
+  used: { type: Boolean, default: false },
+  expiresAt: { type: Date, required: true },
+})
+Code.schema.index({ createdAt: 1 }, { expireAfterSeconds: 86_400 })
+
+/** One entry for each email sent in the last day, for the daily limits. */
+export const Mail = model('Mail', { kind: String, to: String })
+Mail.schema.index({ createdAt: 1 }, { expireAfterSeconds: 86_400 })
+
 export const Settings = model('Settings', {
   userId: { ...owner, unique: true },
   runDay: { type: Number, default: 0 }, // 0 is Sunday
@@ -52,6 +69,7 @@ export const Settings = model('Settings', {
   animationModel: { type: String, default: 'claude-sonnet-5-6' },
   monthlyLimit: { type: Number, default: 10 }, // US dollars
   geminiFree: { type: Boolean, default: true },
+  credits: { type: Mixed, default: () => ({}) }, // provider -> { amount, at }: what the person said they have, and when
   learnFromScripts: { type: Boolean, default: true },
   // The last choice, offered again next time. The own structure stays even after another style is picked.
   scriptStyle: { type: String, default: 'honest' },
@@ -178,7 +196,7 @@ Usage.schema.index({ createdAt: 1 }) // the owner's statistics
 /** What the user did, for learning later: ratings, dismissals, edits and comparison picks. */
 export const Event = model('Event', { userId: owner, type: { type: String }, paper: ObjectId, data: Mixed })
 
-const MODELS = [User, AiKey, Session, Settings, Paper, Score, Script, Chat, Run, Found, Usage, Event]
+const MODELS = [User, AiKey, Session, Code, Mail, Settings, Paper, Score, Script, Chat, Run, Found, Usage, Event]
 export const PERSONAL = { Settings, Score, Script, Chat, Run, Usage, Event }
 
 let local = null
