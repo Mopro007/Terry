@@ -67,7 +67,7 @@ export default function PaperDialog({ id, pane, onPane, onClose }) {
         </div>
         <div className="db">
           {error && !data && <Problem error={error} onRetry={reload} />}
-          {!data && !error && <Loading />}
+          {!data && !error && <Loading>Opening the paper</Loading>}
           {data && (
             <div className="panes">
               <div className={`left ${pane === 'chat' ? 'hide' : ''}`}>

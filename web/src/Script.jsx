@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { patch, post } from './api.js'
-import { attempt, copy, day, Icon, length, spoken, STATUS, toast } from './ui.jsx'
+import { useTyped } from './motion.js'
+import { attempt, copy, day, Icon, length, spoken, STATUS, Terry, toast, Typed } from './ui.jsx'
 
 const JOBS = {
   writing: { write: 'Reading the paper and writing', compare: 'Two models are reading the paper and writing', rewrite: 'Writing the new version' },
@@ -28,12 +29,19 @@ export const WriteBox = ({ script, busy, onStart }) => (
 
 export default function Script({ script, onChange, onRecord }) {
   const working = script.job && !script.job.error
+  const waited = useRef(false) // you saw Terry write this one, so it arrives typed
+  if (working && script.job.stage === 'writing') waited.current = true
   return (
     <div className="stack">
       {working && (
-        <div className="stack box" role="status">
-          <h3>{jobText(script.job)}</h3>
-          {script.job.stage === 'writing' && <p>This takes about a minute. You can close this and come back.</p>}
+        <div className="box row nowrap" role="status">
+          <Terry busy />
+          <div>
+            <h3>
+              <Typed text={jobText(script.job)} />
+            </h3>
+            {script.job.stage === 'writing' && <p>This takes about a minute. You can close this and come back.</p>}
+          </div>
         </div>
       )}
       {script.job?.error && (
@@ -43,7 +51,7 @@ export default function Script({ script, onChange, onRecord }) {
         </div>
       )}
       {script.note && <p className="sm soft">{script.note}</p>}
-      {script.status === 'pick' ? <Pick script={script} onChange={onChange} /> : script.hook && <Editor script={script} working={working} onChange={onChange} onRecord={onRecord} />}
+      {script.status === 'pick' ? <Pick script={script} onChange={onChange} /> : script.hook && <Editor script={script} arriving={waited.current} working={working} onChange={onChange} onRecord={onRecord} />}
     </div>
   )
 }
@@ -138,7 +146,7 @@ function useAutosave(script, onChange) {
   return { text, setText, state, save }
 }
 
-function Editor({ script, working, onChange, onRecord }) {
+function Editor({ script, arriving, working, onChange, onRecord }) {
   const { text, setText, state, save } = useAutosave(script, onChange)
   const [wish, setWish] = useState('')
   const locked = working && script.job.stage === 'writing'
@@ -172,7 +180,9 @@ function Editor({ script, working, onChange, onRecord }) {
       <p className="sm soft">
         {STATUS[script.status]}. {author(script)} Tap the text to edit it.
       </p>
-      <textarea id="ed" aria-label="Script" value={text} readOnly={locked} onChange={(e) => setText(e.target.value)} onBlur={() => save()} />
+      <Arrive text={spoken(script)} locked={locked} first={arriving}>
+        <textarea id="ed" aria-label="Script" value={text} readOnly={locked} onChange={(e) => setText(e.target.value)} onBlur={() => save()} />
+      </Arrive>
       <div className="row">
         {script.status === 'draft' ? (
           <button className="pri" disabled={locked} onClick={() => setStatus('approved', 'Approved. It is in the teleprompter.')}>
@@ -279,6 +289,34 @@ function Editor({ script, working, onChange, onRecord }) {
         </details>
       )}
     </>
+  )
+}
+
+/** Types a new script over its text field. A tap shows all of it at once. */
+function Arrive({ text, locked, first, children }) {
+  const [armed, setArmed] = useState(first)
+  const old = useRef(null) // the text from before the rewrite
+  useEffect(() => {
+    if (!locked) return
+    old.current = text
+    setArmed(true)
+  }, [locked]) // eslint-disable-line
+  const typing = armed && !locked && text !== old.current
+  const count = useTyped(typing ? text : '', { most: 4000 })
+  useEffect(() => {
+    if (typing && count >= text.length) setArmed(false)
+  }, [typing, count, text])
+  const skip = () => typing && setArmed(false)
+  return (
+    <div className={`arrive ${typing ? 'typing' : ''}`} onPointerDown={skip} onFocus={skip}>
+      {children}
+      {typing && (
+        <p aria-hidden="true">
+          {text.slice(0, count)}
+          <i className="caret" />
+        </p>
+      )}
+    </div>
   )
 }
 
