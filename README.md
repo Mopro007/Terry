@@ -28,7 +28,7 @@ The camera works on a phone only over https, so using Terry on your phone needs 
 3. Open terry-web, copy `SETUP_CODE` from **Environment**, open Terry's address and create your account.
 4. On [cron-job.org](https://cron-job.org/), call `https://YOUR-TERRY-WEB-ADDRESS/health` every 10 minutes from 07:00 to 01:00. It keeps Terry awake and starts the weekly run. All day would use up Render's 750 free hours.
 
-On an iPhone, open Terry in Safari, then **Share > Add to Home Screen**. To check how a phone records, open `/record-test`. It needs no account and uploads nothing.
+People without an account see the landing page at Terry's address, with an install button and the steps for each device. On an iPhone, open Terry in Safari, then **Share > Add to Home Screen**. The installed app opens at signing up, or at signing in on a device that was used before. To check how a phone records, open `/record-test`. It needs no account and uploads nothing.
 
 ## Let people in
 

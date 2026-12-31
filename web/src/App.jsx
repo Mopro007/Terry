@@ -4,8 +4,10 @@ import About from './About.jsx'
 import { get } from './api.js'
 import { dropDraft } from './edit/draft.js'
 import Dashboard from './Dashboard.jsx'
+import { isApp } from './install.js'
+import Landing from './Landing.jsx'
 import Login from './Login.jsx'
-import { clearSaved, isNewPerson, savedScripts } from './offline.js'
+import { clearSaved, isKnownDevice, isNewPerson, savedScripts } from './offline.js'
 import Onboarding from './Onboarding.jsx'
 import PaperDialog from './PaperDialog.jsx'
 import Papers from './Papers.jsx'
@@ -59,6 +61,8 @@ function Terry() {
   const { pathname } = useLocation()
   const [session, setSession] = useState(null)
   const [slow, setSlow] = useState(false)
+  // Terry's address in a browser. The installed app goes straight to signing up or in.
+  const front = pathname === '/' && !isApp()
   const load = useCallback(async () => {
     try {
       const next = await get('/session')
@@ -90,6 +94,8 @@ function Terry() {
     return () => clearTimeout(timer)
   }, [unsure, session, load])
 
+  // New visitors see the page at once, before the session answers. People who used Terry here wait for their papers.
+  if (front && (!session || session.offline) && !isKnownDevice()) return <Landing />
   if (!session) {
     return (
       <main className="wait">
@@ -100,6 +106,9 @@ function Terry() {
   if (session.offline) return <Offline onRetry={load} />
   // Readable without an account. Someone who is stuck in the sign-up steps can also report a problem here.
   if (pathname === '/about' && (!session.user || session.step)) return <About user={session.user} alone />
+  if (!session.user && !session.needsSetup && front) return <Landing />
+  // The first time somebody opens the installed app, it asks them to sign up.
+  if (!session.user && pathname === '/' && session.signup && !isKnownDevice()) return <Navigate to="/sign-up" replace />
   if (!session.user) return <Login session={session} onDone={load} />
   const signedOut = () => {
     forgetDevice()
