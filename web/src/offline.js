@@ -34,3 +34,12 @@ export function isNewPerson(email) {
     return false
   }
 }
+
+/** True when somebody has signed in on this device before. */
+export function isKnownDevice() {
+  try {
+    return Boolean(localStorage.getItem(PERSON))
+  } catch {
+    return false
+  }
+}

@@ -2,8 +2,10 @@ import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import { Navigate, NavLink, Route, Routes, useLocation, useSearchParams } from 'react-router'
 import { get } from './api.js'
 import { dropDraft } from './edit/draft.js'
+import { isApp } from './install.js'
+import Landing from './Landing.jsx'
 import Login from './Login.jsx'
-import { clearSaved, isNewPerson, savedScripts } from './offline.js'
+import { clearSaved, isKnownDevice, isNewPerson, savedScripts } from './offline.js'
 import PaperDialog from './PaperDialog.jsx'
 import Papers from './Papers.jsx'
 import Scripts from './Scripts.jsx'
@@ -50,6 +52,9 @@ function forgetDevice() {
 function Terry() {
   const [session, setSession] = useState(null)
   const [slow, setSlow] = useState(false)
+  const { pathname, search } = useLocation()
+  // Terry's address in a browser. The installed app goes straight to signing in.
+  const front = pathname === '/' && !new URLSearchParams(search).has('invite') && !isApp()
   const load = useCallback(async () => {
     try {
       const next = await get('/session')
@@ -81,6 +86,8 @@ function Terry() {
     return () => clearTimeout(timer)
   }, [unsure, session, load])
 
+  // New visitors see the page at once, before the session answers. People who used Terry here wait for their papers.
+  if (front && (!session || session.offline) && !isKnownDevice()) return <Landing />
   if (!session) {
     return (
       <main className="wait">
@@ -89,6 +96,7 @@ function Terry() {
     )
   }
   if (session.offline) return <Offline onRetry={load} />
+  if (!session.user && !session.needsSetup && front) return <Landing />
   if (!session.user) return <Login session={session} onDone={load} />
   return (
     <SignedIn

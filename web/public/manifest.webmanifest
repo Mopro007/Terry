@@ -1,7 +1,7 @@
 {
   "name": "Terry",
   "short_name": "Terry",
-  "description": "New research where AI meets neuroscience, turned into one-minute videos.",
+  "description": "Terry finds new research in your field and helps you turn it into one-minute videos.",
   "id": "/",
   "start_url": "/",
   "scope": "/",
