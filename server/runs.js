@@ -21,6 +21,7 @@ const MAX_CANDIDATES = 300
 const RECHECK_WEEKS = 12
 const SILENT_AFTER = 3 * 60_000
 const MAX_KICKS = 5
+const MAX_AT_ONCE = 2 // many people keep the standard time, and the free server is small
 
 export const titleKey = (title) => title.normalize('NFKD').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '')
 const without = (ids, done) => {
@@ -58,9 +59,12 @@ export async function kick(runId) {
     if (run.sample === undefined) {
       const status = await ai.readStatus()
       if (!status.reachable) throw new HttpError(503, 'The AI service is not answering.')
-      await Run.updateOne({ _id: runId }, { sample: status.sample })
+      const { sample } = await ai.access(run.userId)
+      // Examples are for new accounts. They must not mix with real papers after a key was removed.
+      if (sample && run.trigger !== 'first') return await fail(run, ai.NO_KEY)
+      await Run.updateOne({ _id: runId }, { sample })
     }
-    await ai.call('/run', { run_id: String(runId), web_url: config.webUrl }, 30_000)
+    await ai.send('/run', { run_id: String(runId), web_url: config.webUrl }, 30_000)
   } catch (error) {
     console.warn('Could not start the run:', error.message)
     await Run.updateOne({ _id: runId, status: 'running' }, { error: error.message })
@@ -76,13 +80,16 @@ export async function tick(now = new Date()) {
     for (const run of await Run.find({ status: 'running', lastSeenAt: { $lt: new Date(now - SILENT_AFTER) } }).lean()) {
       await kick(run._id)
     }
-    for (const user of await User.find().lean()) {
+    let running = await Run.countDocuments({ status: 'running' })
+    for (const user of await User.find().sort({ _id: 1 }).lean()) {
+      if (running >= MAX_AT_ONCE) break // the next tick starts the others
       const settings = await Settings.findOne({ userId: user._id }).lean()
       if (!settings) continue
       const due = lastDue(settings, now)
       if (due < user.createdAt) continue
       if (await Run.exists({ userId: user._id, createdAt: { $gte: due } })) continue
-      await startRun(user._id, 'schedule').catch((error) => console.warn(error.message))
+      if ((await ai.access(user._id)).sample) continue
+      await startRun(user._id, 'schedule').then(() => (running += 1), (error) => console.warn(error.message))
     }
   } finally {
     ticking = false
@@ -90,26 +97,30 @@ export async function tick(now = new Date()) {
 }
 
 /** Once a real key is there, the examples go away. Real papers and scripts are never touched. */
-async function removeSamples() {
-  const status = await ai.readStatus()
-  if (!status.reachable || status.sample) return false
-  if (!(await Run.exists({ sample: true })) && !(await Paper.exists({ sample: true }))) return false
-  await Run.deleteMany({ sample: true })
-  await Promise.all([Score, Script, Chat].map((m) => m.deleteMany({ sample: true })))
-  const used = await Score.distinct('paper')
-  await Paper.deleteMany({ sample: true, _id: { $nin: used } })
-  console.log('Found an AI key, so the sample papers were removed.')
-  for (const user of await User.find().lean()) await startRun(user._id, 'first').catch((error) => console.warn(error.message))
+export async function removeSamples(userId) {
+  const { known, sample } = await ai.access(userId)
+  if (!known || sample) return false
+  const mine = { userId, sample: true }
+  if (!(await Run.exists(mine)) && !(await Score.exists(mine))) return false
+  await Run.deleteMany(mine)
+  await Promise.all([Score, Script, Chat].map((m) => m.deleteMany(mine)))
+  await startRun(userId, 'first').catch((error) => console.warn(error.message))
   return true
 }
 
+async function checkOwner() {
+  const { reachable } = await ai.readStatus()
+  const owner = reachable && (await User.findOne({ owner: true }).lean())
+  return owner ? removeSamples(owner._id) : false
+}
+
 /**
- * Ask terry-ai which keys it has. This also wakes it up, so it happens only when someone opens Terry:
+ * Ask terry-ai which of the owner's keys it has. This also wakes it up, so it happens only when the owner opens Terry:
  * on Render, both free services share one monthly budget of hours.
  */
 let checking = null
 export function checkAi() {
-  checking ??= removeSamples().finally(() => (checking = null))
+  checking ??= checkOwner().finally(() => (checking = null))
   return checking
 }
 export const isChecking = () => Boolean(checking)
@@ -139,9 +150,14 @@ export async function nextStep(runId) {
     const run = await Run.findOneAndUpdate({ _id: runId, status: 'running' }, { lastSeenAt: new Date() }, { returnDocument: 'after' })
     if (!run) return null
     const settings = await Settings.findOne({ userId: run.userId }).lean()
+    const { keys, sample } = await ai.access(run.userId)
+    if (run.sample === false && sample) {
+      await fail(run, ai.NO_KEY)
+      return null
+    }
     const wait = async (step, waiting, payload) => {
       await Run.updateOne({ _id: run._id }, { waiting: { step, ...waiting } })
-      return { step, ...payload }
+      return { step, keys, ...payload }
     }
 
     const source = SOURCES.find((s) => !(s in run.fetched))
@@ -235,7 +251,8 @@ const SAVE = {
   },
 
   async signals(run, { signals, errors }) {
-    await Paper.bulkWrite(
+    // Papers are shared, so example numbers must not replace real ones.
+    if (!run.sample) await Paper.bulkWrite(
       signals
         .map(({ key, hackerNews, citations }) => {
           const known = Object.entries({ hackerNews, citations }).filter(([, v]) => Number.isFinite(v))
@@ -314,16 +331,22 @@ async function merge(run) {
     const same = [{ titleKey: titleKey(paper.title) }]
     if (paper.doi) same.push({ doi: paper.doi })
     if (paper.arxivId) same.push({ arxivId: paper.arxivId })
+    const facts = Object.fromEntries(FACTS.filter((f) => paper[f]).map((f) => [f, paper[f]]))
     const saved = await Paper.findOne({ $or: same })
     if (saved) {
-      saved.upvotes = Math.max(saved.upvotes, paper.upvotes ?? 0)
-      saved.stars = Math.max(saved.stars, paper.stars ?? 0)
-      await saved.save()
+      if (!run.sample) {
+        if (saved.sample) saved.set({ ...facts, sample: false, upvotes: 0, stars: 0, hackerNews: undefined, citations: undefined })
+        saved.upvotes = Math.max(saved.upvotes, paper.upvotes ?? 0)
+        saved.stars = Math.max(saved.stars, paper.stars ?? 0)
+        await saved.save()
+      }
       if (paper.nicheMatch) ids.push(saved._id)
     } else if (paper.nicheMatch) {
-      const facts = Object.fromEntries(FACTS.filter((f) => paper[f]).map((f) => [f, paper[f]]))
       const created = await Paper.create({
         ...facts, titleKey: titleKey(paper.title), upvotes: paper.upvotes, stars: paper.stars, sample: Boolean(run.sample),
+      }).catch((error) => {
+        if (error.code !== 11000) throw error
+        return Paper.findOne({ $or: same }) // someone else's run saved it a moment ago
       })
       ids.push(created._id)
     }

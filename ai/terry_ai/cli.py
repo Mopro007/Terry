@@ -7,9 +7,10 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-from . import config, prompts, report  # config loads the .env file
+from . import config, prompts, report  # noqa: F401 - config loads the .env file
+from .keys import OWNER
 from .papers import Paper, PaperError, fetch_arxiv, read_pdf
-from .providers import ModelError, Usage, generate, has_gemini_key
+from .providers import ModelError, Usage, generate
 from .schemas import Brief, Review, Script
 
 SCRIPT_MODEL = "claude-opus-5-6"
@@ -22,7 +23,7 @@ def say(text: str) -> None:
 
 
 def write_script(paper: Paper, model: str) -> tuple[Script, Usage]:
-    return generate("Script", model, prompts.script_system(), prompts.script_prompt(paper), Script)
+    return generate(OWNER, "Script", model, prompts.script_system(), prompts.script_prompt(paper), Script)
 
 
 def compare(paper: Paper, models: list[str], output: Path) -> tuple[Script, str, list[Usage]]:
@@ -50,7 +51,7 @@ def compare(paper: Paper, models: list[str], output: Path) -> tuple[Script, str,
 
 
 def run_script(args: argparse.Namespace) -> None:
-    if config.sample_mode():
+    if OWNER.sample:
         raise ModelError("This command needs an AI key. Add ANTHROPIC_API_KEY to the .env file.")
     models = [args.model] + ([args.compare] if args.compare else [])
     if args.compare == args.model:
@@ -63,8 +64,8 @@ def run_script(args: argparse.Namespace) -> None:
     paper = read_pdf(args.pdf) if args.pdf else fetch_arxiv(args.paper)
 
     say("Writing the brief...")
-    brief_model = args.brief_model or ("gemini-3.5-flash-lite" if has_gemini_key() else "claude-haiku-5-5")
-    brief, usage = generate("Brief", brief_model, prompts.BRIEF_SYSTEM, prompts.brief_prompt(paper), Brief)
+    brief_model = args.brief_model or ("gemini-3.5-flash-lite" if OWNER.get("gemini") else "claude-haiku-5-5")
+    brief, usage = generate(OWNER, "Brief", brief_model, prompts.BRIEF_SYSTEM, prompts.brief_prompt(paper), Brief)
     usages = [usage]
 
     if args.compare:
@@ -81,7 +82,7 @@ def run_script(args: argparse.Namespace) -> None:
         say("Reviewing the script...")
         try:
             review, usage = generate(
-                "Review", REVIEW_MODEL, prompts.REVIEW_SYSTEM, prompts.review_prompt(paper, script), Review
+                OWNER, "Review", REVIEW_MODEL, prompts.REVIEW_SYSTEM, prompts.review_prompt(paper, script), Review
             )
             usages.append(usage)
         except ModelError as error:

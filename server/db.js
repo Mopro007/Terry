@@ -13,9 +13,21 @@ const model = (name, fields, options = {}) =>
 export const User = model('User', {
   email: { type: String, required: true, unique: true, lowercase: true, trim: true },
   passwordHash: { type: String, required: true },
-  // Two people opening a new Terry at once must not both get an account.
-  owner: { type: Boolean, default: true, unique: true },
+  // The owner set Terry up. Only the owner can invite people and use the AI keys from the environment.
+  owner: { type: Boolean, default: false },
+  invite: String, // the owner's: the code in the current invite link, if there is one
 })
+// Two people opening a new Terry at once must not both become the owner.
+User.schema.index({ owner: 1 }, { unique: true, name: 'one_owner', partialFilterExpression: { owner: true } })
+
+/** Someone's own AI key, encrypted. Kept apart from Settings, so no export or settings page can include it. */
+export const AiKey = model('AiKey', {
+  userId: owner,
+  provider: { type: String, enum: ['claude', 'gemini'], required: true },
+  secret: { type: String, required: true },
+  ending: String, // the last four characters, to recognize the key
+})
+AiKey.schema.index({ userId: 1, provider: 1 }, { unique: true })
 
 export const Session = model('Session', {
   tokenHash: { type: String, required: true, unique: true },
@@ -158,7 +170,7 @@ Usage.schema.index({ userId: 1, createdAt: 1 })
 /** What the user did, for learning later: ratings, dismissals, edits and comparison picks. */
 export const Event = model('Event', { userId: owner, type: { type: String }, paper: ObjectId, data: Mixed })
 
-const MODELS = [User, Session, Settings, Paper, Score, Script, Chat, Run, Found, Usage, Event]
+const MODELS = [User, AiKey, Session, Settings, Paper, Score, Script, Chat, Run, Found, Usage, Event]
 export const PERSONAL = { Settings, Score, Script, Chat, Run, Usage, Event }
 
 let local = null
@@ -173,9 +185,19 @@ async function startLocalMongo() {
   return local.getUri('terry')
 }
 
+/** Until 2026-12-31 this index allowed only one account. createIndexes() does not replace an old index. */
+async function dropSingleAccountIndex() {
+  const indexes = await User.collection.indexes().catch((error) => {
+    if (error.codeName === 'NamespaceNotFound') return [] // a new database
+    throw error
+  })
+  if (indexes.some((i) => i.name === 'owner_1')) await User.collection.dropIndex('owner_1')
+}
+
 export async function connect(uri = config.mongoUri) {
   mongoose.set('strictQuery', true)
   await mongoose.connect(uri || (await startLocalMongo()), { serverSelectionTimeoutMS: 15_000 })
+  await dropSingleAccountIndex()
   // Unique indexes carry real rules here, so they must exist before the first request.
   for (const m of MODELS) await m.createIndexes()
 }

@@ -10,7 +10,7 @@ from terry_ai.schemas import Brief, Issue, Review
 
 @pytest.fixture
 def run(monkeypatch, tmp_path, paper, script):
-    def fake(job, model, system, prompt, schema):
+    def fake(keys, job, model, system, prompt, schema):
         answer = {
             "Brief": Brief(brief="Spikes save energy."),
             "Script": script.model_copy(deep=True, update={"hook": f"Hook from {model}."})
@@ -65,10 +65,10 @@ def test_compare_hides_names_until_the_pick(run, monkeypatch, capsys):
 def test_failed_review_keeps_the_script(run, monkeypatch, capsys):
     working = cli.generate
 
-    def failing(job, *args):
+    def failing(keys, job, *args):
         if job == "Review":
             raise ModelError("down")
-        return working(job, *args)
+        return working(keys, job, *args)
 
     monkeypatch.setattr(cli, "generate", failing)
     run()

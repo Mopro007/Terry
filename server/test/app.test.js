@@ -169,19 +169,19 @@ describe('weekly run', () => {
     await t.agent.put('/api/settings').send({ monthlyLimit: 10 }).expect(200)
   })
 
-  it('removes samples when a key arrives, and nothing else', async () => {
-    t.ai.status = { sample: true, claude: false, gemini: false }
-    await run(answers({ arxiv: [paper(1)] }))
-    await t.db.Run.updateMany({}, { sample: true })
-    await t.db.Score.updateMany({}, { sample: true })
-    await t.db.Paper.updateMany({}, { sample: true })
+  it('shows samples until a key arrives, then removes them and nothing else', async () => {
+    t.ai.status = { claude: false, gemini: false }
+    await runs.checkAi()
+    const first = await runs.startRun((await user())._id, 'first')
+    await until(async () => (await t.db.Run.findById(first._id)).sample === true)
+    await work(first._id, answers({ arxiv: [paper(1)] }))
     expect(await runs.checkAi()).toBe(false)
-    t.ai.status = { sample: false, claude: true, gemini: false }
-    await run(answers({ arxiv: [paper(2)] }))
+    await t.agent.post('/api/runs').expect(400)
+    t.ai.status = { claude: true, gemini: false }
     expect(await runs.checkAi()).toBe(true)
-    expect(await t.db.Paper.distinct('title')).toEqual(['Paper 2'])
+    expect(await t.db.Score.countDocuments()).toBe(0)
     expect(await t.db.Run.countDocuments({ trigger: 'first', status: 'running' })).toBe(1)
-    expect((await t.agent.get('/api/papers')).body.papers).toHaveLength(1)
+    expect(await runs.checkAi()).toBe(false)
   })
 })
 
@@ -259,7 +259,7 @@ describe('scripts', () => {
   })
 
   it('refuses a model without a key', async () => {
-    t.ai.status = { sample: false, claude: true, gemini: false }
+    t.ai.status = { claude: true, gemini: false }
     await (await import('../ai.js')).readStatus()
     const { body } = await t.agent.post(`/api/papers/${id}/scripts`).send({ models: ['gemini-4-hydrogen'] }).expect(400)
     expect(body.error).toMatch(/needs a Gemini API key/)
@@ -303,10 +303,12 @@ describe('the rest', () => {
     await t.agent.patch(`/api/papers/${first.id}`).send({ dismissed: true }).expect(200)
     expect((await t.agent.get('/api/papers')).body.papers).toHaveLength(1)
     await t.agent.get('/api/papers/nonsense').expect(404)
-    const { body } = await t.internal('get', '/library?q=paper')
+    const mine = `/library?user=${(await user())._id}`
+    const { body } = await t.internal('get', `${mine}&q=paper`)
     expect(body).toHaveLength(2)
-    expect((await t.internal('get', `/library?id=${body[0].id}`)).body.abstract).toMatch(/First/)
-    expect((await t.internal('get', '/library?id=made-up')).body.error).toBeTruthy()
+    expect((await t.internal('get', `${mine}&id=${body[0].id}`)).body.abstract).toMatch(/First/)
+    expect((await t.internal('get', `${mine}&id=made-up`)).body.error).toBeTruthy()
+    await t.internal('get', '/library?q=paper').expect(400)
   })
   it('checks settings', async () => {
     await t.agent.put('/api/settings').send({ runTime: '03:00' }).expect(400)

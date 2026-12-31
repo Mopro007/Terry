@@ -4,7 +4,7 @@ Terry's Python side. `terry_ai/server.py` is the service that Express calls. The
 
 ## Set up
 
-`npm run setup` in the top folder installs this part too. The keys come from the `.env` file in the top folder. Without a key, the service answers with samples from `sample_data.json`.
+`npm run setup` in the top folder installs this part too. The keys come from the `.env` file in the top folder. The app also sends people's own keys with each request (`keys.py`). The keys from `.env` work only for the owner. Without a key, the service answers with samples from `sample_data.json`.
 
 ## Use the command
 

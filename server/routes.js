@@ -1,3 +1,4 @@
+import crypto from 'node:crypto'
 import express from 'express'
 import mongoose from 'mongoose'
 import * as ai from './ai.js'
@@ -5,7 +6,8 @@ import * as auth from './auth.js'
 import { BRIEF_MODELS, config, DEFAULT_KEYWORDS, DEFAULT_RUBRIC, modelName, MODELS } from './config.js'
 import { Chat, Event, Paper, PERSONAL, Run, Score, Script, Settings, User } from './db.js'
 import { HttpError } from './errors.js'
-import { checkAi, currentWeights, finishedRuns, isChecking, SOURCE_NAMES, startRun } from './runs.js'
+import { checkFormat, keyEndings, PROVIDERS, removeKey, saveKey } from './keys.js'
+import { checkAi, currentWeights, finishedRuns, isChecking, removeSamples, SOURCE_NAMES, startRun } from './runs.js'
 import { validRunTime } from './schedule.js'
 import { defaultWeights, MIN_RELEVANCE, total } from './scoring.js'
 import * as scripts from './scripts.js'
@@ -26,16 +28,17 @@ api.param('id', (_req, _res, next, id) => next(mongoose.isObjectIdOrHexString(id
 // ---------- sign in ----------
 
 const STATUS_LIFE = 60_000
-const session = (user) => {
-  const { sample, claude, gemini, reachable } = ai.lastStatus()
-  return { user: { email: user.email }, ai: { sample, claude, gemini, reachable, checking: isChecking() } }
+async function session(user) {
+  const { sample } = await ai.access(user._id)
+  return { user: { email: user.email, owner: user.owner }, ai: { sample, checking: user.owner && isChecking() } }
 }
 
 api.get('/session', async (req, res) => {
   const user = await auth.currentUser(req)
   if (user) {
-    if (ai.statusAge() > STATUS_LIFE) checkAi().catch((error) => console.error(error))
-    return res.json(session(user))
+    // Only the owner's keys can be in terry-ai, so nobody else has to wake it up.
+    if (user.owner && ai.statusAge() > STATUS_LIFE) checkAi().catch((error) => console.error(error))
+    return res.json(await session(user))
   }
   const needsSetup = !(await User.exists({}))
   res.json({ user: null, needsSetup, needsCode: needsSetup && Boolean(config.setupCode) })
@@ -51,16 +54,44 @@ api.post('/setup', async (req, res) => {
       throw new HttpError(403, 'That setup code is not right. It is SETUP_CODE in your Render settings.')
     }
   }
-  if (!/^\S+@\S+\.\S+$/.test(email || '') || email.length > 200) throw new HttpError(400, 'Enter an email address.')
-  auth.validPassword(password)
-  const user = await User.create({ email, passwordHash: await auth.hashPassword(password) }).catch((error) => {
-    throw error.code === 11000 ? new HttpError(409, 'Terry already has an account. Please sign in.') : error
-  })
-  await Settings.create({ userId: user._id })
+  const user = await createUser(req, { email, password, owner: true }, 'Terry already has an account. Please sign in.')
   await auth.signIn(res, user)
-  await startRun(user._id, 'first')
-  res.status(201).json(session(user))
+  res.status(201).json(await session(user))
 })
+
+/** Everybody after the owner needs the owner's invite link. */
+api.post('/signup', async (req, res) => {
+  const { email, password, invite } = req.body
+  auth.checkAttempts(req.ip)
+  const owner = await User.findOne({ owner: true }).lean()
+  if (!owner?.invite || typeof invite !== 'string' || !auth.same(invite, owner.invite)) {
+    auth.countFailure(req.ip)
+    throw new HttpError(403, 'This invite link no longer works. Ask for a new one.')
+  }
+  const user = await createUser(req, { email, password, owner: false }, 'This email already has an account. Please sign in.')
+  await auth.signIn(res, user)
+  res.status(201).json(await session(user))
+})
+
+function timezoneOf(value) {
+  try {
+    return new Intl.DateTimeFormat('en-US', { timeZone: String(value) }).resolvedOptions().timeZone
+  } catch {
+    return undefined // the standard one
+  }
+}
+
+/** A new account starts with its own settings and a first run: examples, or real papers if there is a key. */
+async function createUser(req, { email, password, owner }, taken) {
+  if (typeof email !== 'string' || !/^\S+@\S+\.\S+$/.test(email) || email.length > 200) throw new HttpError(400, 'Enter an email address.')
+  auth.validPassword(password)
+  const user = await User.create({ email, owner, passwordHash: await auth.hashPassword(password) }).catch((error) => {
+    throw error.code === 11000 ? new HttpError(409, taken) : error
+  })
+  await Settings.create({ userId: user._id, timezone: req.body.timezone && timezoneOf(req.body.timezone) })
+  await startRun(user._id, 'first')
+  return user
+}
 
 api.post('/login', async (req, res) => {
   auth.checkAttempts(req.ip)
@@ -72,7 +103,7 @@ api.post('/login', async (req, res) => {
   }
   auth.forgetFailures(req.ip)
   await auth.signIn(res, user)
-  res.json(session(user))
+  res.json(await session(user))
 })
 
 api.post('/logout', async (req, res) => {
@@ -232,7 +263,9 @@ api.post('/papers/:id/chat', async (req, res) => {
     const history = (chat?.messages ?? []).slice(-HISTORY).map((m) => ({
       role: m.role, content: m.content || `(I suggested a script edit: ${m.proposal?.reason})`,
     }))
-    const answer = await ai.call('/chat', {
+    await ai.needKey(req.user._id, settings.chatModel, score.sample)
+    const answer = await ai.call(req.user._id, '/chat', {
+      user: String(req.user._id),
       paper: scripts.forPython(paper), model: settings.chatModel, script: script?.hook ? scripts.spoken(script) : null,
       messages: [...history, { role: 'user', content: question }], web_url: config.webUrl,
     })
@@ -321,6 +354,7 @@ api.get('/runs', async (req, res) => {
 
 api.post('/runs', async (req, res) => {
   await ai.checkLimit(req.user._id)
+  if ((await ai.access(req.user._id)).sample) throw new HttpError(400, ai.NO_KEY)
   res.status(202).json(runView((await startRun(req.user._id, 'manual')).toObject()))
 })
 
@@ -362,9 +396,10 @@ api.get('/trends', async (req, res) => {
 // ---------- settings ----------
 
 async function settingsView(userId) {
-  const [s, runs, spent, picks] = await Promise.all([
+  const [s, runs, spent, picks, has, endings] = await Promise.all([
     Settings.findOne({ userId }).lean(), finishedRuns(userId), ai.spentThisMonth(userId),
     Event.find({ userId, type: 'compare', 'data.sample': { $ne: true } }).lean(),
+    ai.access(userId), keyEndings(userId),
   ])
   const wins = {}
   for (const { data } of picks) {
@@ -374,9 +409,13 @@ async function settingsView(userId) {
       wins[id].of += 1
     }
   }
+  // Never the key itself. `shared`: the owner's key from the environment.
+  const keys = Object.entries(PROVIDERS).map(([provider, name]) => ({
+    provider, name, ending: endings[provider] ?? null, shared: has[provider] && !endings[provider],
+  }))
   const { _id, __v, userId: _u, createdAt, updatedAt, ...values } = s
   return {
-    ...values, weights: s.weights ?? defaultWeights(runs), customWeights: Boolean(s.weights), spent, wins: Object.values(wins),
+    ...values, weights: s.weights ?? defaultWeights(runs), customWeights: Boolean(s.weights), spent, wins: Object.values(wins), keys,
     models: MODELS, briefModels: BRIEF_MODELS, defaults: { keywords: DEFAULT_KEYWORDS, rubric: DEFAULT_RUBRIC, weights: defaultWeights(runs) },
   }
 }
@@ -421,6 +460,54 @@ api.put('/settings', async (req, res) => {
   await Settings.updateOne({ userId: req.user._id }, { $set: update })
   res.json(await settingsView(req.user._id))
 })
+
+// ---------- AI keys ----------
+
+const providerOf = (req) => oneOf(req.params.provider, Object.keys(PROVIDERS), 'Unknown provider.')
+const GEMINI_WRITER = 'gemini-4-hydrogen'
+
+api.put('/keys/:provider', async (req, res) => {
+  const userId = req.user._id
+  const provider = providerOf(req)
+  const key = checkFormat(req.body.key)
+  await ai.send('/check-key', { provider, key }, 60_000)
+  await saveKey(userId, provider, key)
+  const has = await ai.access(userId)
+  if (provider === 'gemini' && has.known && !has.claude) {
+    // With only a Gemini key, the standard Claude models could not write or check anything.
+    for (const job of ['scriptModel', 'reviewModel']) await Settings.updateOne({ userId, [job]: /^claude-/ }, { [job]: GEMINI_WRITER })
+  }
+  await removeSamples(userId)
+  res.json(await settingsView(userId))
+})
+
+api.delete('/keys/:provider', async (req, res) => {
+  await removeKey(req.user._id, providerOf(req))
+  res.json(await settingsView(req.user._id))
+})
+
+// ---------- invite people ----------
+
+const ownerOnly = (req, _res, next) => next(req.user.owner ? undefined : new HttpError(403, 'Only the owner of this Terry can do that.'))
+async function inviteView(res) {
+  const [owner, people] = await Promise.all([User.findOne({ owner: true }).lean(), User.countDocuments({ owner: { $ne: true } })])
+  res.json({ code: owner.invite ?? null, people })
+}
+
+api.get('/invite', ownerOnly, (_req, res) => inviteView(res))
+
+/** A new link. The old one stops working. */
+api.post('/invite', ownerOnly, async (req, res) => {
+  await User.updateOne({ _id: req.user._id }, { invite: crypto.randomBytes(16).toString('base64url') })
+  await inviteView(res)
+})
+
+api.delete('/invite', ownerOnly, async (req, res) => {
+  await User.updateOne({ _id: req.user._id }, { $unset: { invite: 1 } })
+  await inviteView(res)
+})
+
+// ---------- export ----------
 
 api.get('/export', async (req, res) => {
   const data = { exportedAt: new Date() }

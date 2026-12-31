@@ -21,3 +21,16 @@ export function savedScripts() {
 }
 
 export const clearSaved = () => localStorage.removeItem(KEY)
+
+const PERSON = 'terry:person'
+
+/** True when somebody else used Terry on this device before. */
+export function isNewPerson(email) {
+  try {
+    const before = localStorage.getItem(PERSON)
+    localStorage.setItem(PERSON, email)
+    return Boolean(before) && before !== email
+  } catch {
+    return false
+  }
+}

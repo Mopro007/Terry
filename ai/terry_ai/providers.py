@@ -1,6 +1,5 @@
 """One small interface over the Claude and Gemini APIs."""
 
-import os
 from dataclasses import dataclass
 
 import anthropic
@@ -9,6 +8,8 @@ from google import genai
 from google.genai import errors as genai_errors
 from google.genai import types as genai_types
 from pydantic import BaseModel, ValidationError
+
+from .keys import Keys
 
 MAX_OUTPUT_TOKENS = 16_000
 
@@ -67,12 +68,17 @@ class Usage:
         }
 
 
-def has_claude_key() -> bool:
-    return bool(os.environ.get("ANTHROPIC_API_KEY"))
+def claude_client(keys: Keys) -> anthropic.Anthropic:
+    # Without an explicit key, the SDK would look for one in the environment, and that one is the owner's.
+    if not (key := keys.get("claude")):
+        raise ModelError("This needs a Claude API key. Add yours in Settings.")
+    return anthropic.Anthropic(api_key=key)
 
 
-def has_gemini_key() -> bool:
-    return bool(os.environ.get("GEMINI_API_KEY"))
+def gemini_client(keys: Keys) -> genai.Client:
+    if not (key := keys.get("gemini")):
+        raise ModelError("This needs a Gemini API key. Add yours in Settings.")
+    return genai.Client(api_key=key)
 
 
 def claude_options(model: str) -> dict:
@@ -85,27 +91,29 @@ def claude_options(model: str) -> dict:
 
 def claude_error(model: str, error: Exception) -> ModelError:
     if isinstance(error, anthropic.AuthenticationError):
-        return ModelError("Claude rejected the API key. Check ANTHROPIC_API_KEY.")
-    # The SDK raises TypeError, not its own error type, when it finds no credentials.
-    if isinstance(error, TypeError) and "authentication" in str(error):
-        return ModelError(f"{model} needs a Claude API key. Add ANTHROPIC_API_KEY.")
+        return ModelError("Claude rejected the API key. Check the one you gave Terry.")
     if isinstance(error, anthropic.AnthropicError):
         return ModelError(f"{model}: {error}", isinstance(error, anthropic.RateLimitError))
     raise error
 
 
-def generate[T: BaseModel](job: str, model: str, system: str, prompt: str, schema: type[T]) -> tuple[T, Usage]:
+def generate[T: BaseModel](
+    keys: Keys, job: str, model: str, system: str, prompt: str, schema: type[T]
+) -> tuple[T, Usage]:
     """Ask a model for one structured answer."""
     if model.startswith("claude-"):
-        return _claude(job, model, system, prompt, schema)
+        return _claude(keys, job, model, system, prompt, schema)
     if model.startswith("gemini-"):
-        return _gemini(job, model, system, prompt, schema)
+        return _gemini(keys, job, model, system, prompt, schema)
     raise ModelError(f"Unknown model '{model}'. Names start with 'claude-' or 'gemini-'.")
 
 
-def _claude[T: BaseModel](job: str, model: str, system: str, prompt: str, schema: type[T]) -> tuple[T, Usage]:
+def _claude[T: BaseModel](
+    keys: Keys, job: str, model: str, system: str, prompt: str, schema: type[T]
+) -> tuple[T, Usage]:
+    client = claude_client(keys)
     try:
-        response = anthropic.Anthropic().beta.messages.create(
+        response = client.beta.messages.create(
             model=model,
             max_tokens=MAX_OUTPUT_TOKENS,
             system=system,
@@ -116,7 +124,7 @@ def _claude[T: BaseModel](job: str, model: str, system: str, prompt: str, schema
             },
             **claude_options(model),
         )
-    except (TypeError, anthropic.AnthropicError) as error:
+    except anthropic.AnthropicError as error:
         raise claude_error(model, error) from error
     if response.stop_reason != "end_turn":
         raise ModelError(f"{model} gave no usable answer (stop reason: {response.stop_reason}).")
@@ -125,9 +133,9 @@ def _claude[T: BaseModel](job: str, model: str, system: str, prompt: str, schema
     return _parse(text, schema, model), usage
 
 
-def _gemini[T: BaseModel](job: str, model: str, system: str, prompt: str, schema: type[T]) -> tuple[T, Usage]:
-    if not has_gemini_key():
-        raise ModelError(f"{model} needs a Gemini API key. Add GEMINI_API_KEY.")
+def _gemini[T: BaseModel](
+    keys: Keys, job: str, model: str, system: str, prompt: str, schema: type[T]
+) -> tuple[T, Usage]:
     config = genai_types.GenerateContentConfig(
         system_instruction=system,
         max_output_tokens=MAX_OUTPUT_TOKENS,
@@ -135,7 +143,7 @@ def _gemini[T: BaseModel](job: str, model: str, system: str, prompt: str, schema
         response_schema=schema,
     )
     try:
-        with genai.Client(api_key=os.environ["GEMINI_API_KEY"]) as client:
+        with gemini_client(keys) as client:
             response = client.models.generate_content(model=model, contents=prompt, config=config)
     except genai_errors.APIError as error:
         raise ModelError(f"{model}: {error.message}", error.code == 429) from error
@@ -153,6 +161,25 @@ def _gemini[T: BaseModel](job: str, model: str, system: str, prompt: str, schema
         (meta.candidates_token_count or 0) + (meta.thoughts_token_count or 0),
     )
     return _parse(response.text or "", schema, model), usage
+
+
+def check_key(provider: str, key: str) -> None:
+    """Ask for the list of models, which costs nothing, to see if a new key works."""
+    name = {"claude": "Claude", "gemini": "Gemini"}[provider]
+    try:
+        if provider == "claude":
+            claude_client(Keys(claude=key)).models.list(limit=1)
+        else:
+            with gemini_client(Keys(gemini=key)) as client:
+                client.models.list(config={"page_size": 1})
+    except (anthropic.AuthenticationError, anthropic.PermissionDeniedError) as error:
+        raise ModelError(f"{name} did not accept this key. Copy it again, all of it.") from error
+    except genai_errors.ClientError as error:
+        if error.code == 429:
+            return  # a real key that is at its limit right now
+        raise ModelError(f"{name} did not accept this key. Copy it again, all of it.") from error
+    except (anthropic.AnthropicError, genai_errors.APIError, httpx2.HTTPError) as error:
+        raise ModelError(f"{name} could not check the key just now. Try again in a minute.") from error
 
 
 def _parse[T: BaseModel](text: str, schema: type[T], model: str) -> T:

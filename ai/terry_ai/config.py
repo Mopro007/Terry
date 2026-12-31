@@ -5,8 +5,6 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-from .providers import has_claude_key, has_gemini_key
-
 load_dotenv(Path(__file__).resolve().parents[2] / ".env")
 
 LOCAL_SECRET = "local-development-only"
@@ -20,8 +18,3 @@ def shared_secret() -> str:
     if os.environ.get("RENDER"):
         raise RuntimeError("Set INTERNAL_SECRET. terry-ai has a public address, so it must not run without one.")
     return LOCAL_SECRET
-
-
-def sample_mode() -> bool:
-    """Without any AI key, Terry runs on saved example answers and never pretends they are real."""
-    return not (has_claude_key() or has_gemini_key())

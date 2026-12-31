@@ -3,7 +3,7 @@ import { Navigate, NavLink, Route, Routes, useSearchParams } from 'react-router'
 import { get } from './api.js'
 import { dropDraft } from './edit/draft.js'
 import Login from './Login.jsx'
-import { clearSaved, savedScripts } from './offline.js'
+import { clearSaved, isNewPerson, savedScripts } from './offline.js'
 import PaperDialog from './PaperDialog.jsx'
 import Papers from './Papers.jsx'
 import Scripts from './Scripts.jsx'
@@ -40,12 +40,20 @@ export default function App() {
   )
 }
 
+/** Scripts and an unsaved take on this device belong to one person. */
+function forgetDevice() {
+  clearSaved()
+  dropDraft()
+}
+
 function Terry() {
   const [session, setSession] = useState(null)
   const [slow, setSlow] = useState(false)
   const load = useCallback(async () => {
     try {
-      setSession(await get('/session'))
+      const next = await get('/session')
+      if (next.user && isNewPerson(next.user.email)) forgetDevice()
+      setSession(next)
     } catch {
       setSession({ offline: true })
     }
@@ -74,13 +82,13 @@ function Terry() {
 
   if (!session) return <main className="wrap">{slow && <p role="status">Terry is waking up. This can take a minute.</p>}</main>
   if (session.offline) return <Offline onRetry={load} />
-  if (!session.user) return <Login session={session} onDone={setSession} />
+  if (!session.user) return <Login session={session} onDone={load} />
   return (
     <SignedIn
       session={session}
+      onChange={load}
       onSignOut={() => {
-        clearSaved()
-        dropDraft()
+        forgetDevice()
         load()
       }}
     />
@@ -98,7 +106,7 @@ function Offline({ onRetry }) {
   )
 }
 
-function SignedIn({ session, onSignOut }) {
+function SignedIn({ session, onChange, onSignOut }) {
   const [params, setParams] = useSearchParams()
   const [version, setVersion] = useState(0) // grows when a dialog may have changed the page below
   const paper = params.get('paper')
@@ -118,7 +126,7 @@ function SignedIn({ session, onSignOut }) {
       <div className="app">
         {session.ai.sample && (
           <div id="note">
-            Sample papers. <button onClick={page.onSettings}>Add your AI key</button> to get real ones.
+            No AI key yet. <button onClick={page.onSettings}>Add your AI key</button> to get real papers.
           </div>
         )}
         <main>
@@ -152,7 +160,7 @@ function SignedIn({ session, onSignOut }) {
           onClose={close}
         />
       )}
-      {settings && <Settings session={session} onClose={close} onSignOut={onSignOut} />}
+      {settings && <Settings session={session} onClose={close} onKeys={onChange} onSignOut={onSignOut} />}
     </>
   )
 }

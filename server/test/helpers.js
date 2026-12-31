@@ -4,7 +4,7 @@ import request from 'supertest'
 
 /** A stand-in for terry-ai: same endpoints, answers chosen by each test. */
 export async function startFakeAi() {
-  const ai = { status: { sample: false, claude: true, gemini: true }, calls: [], answers: {} }
+  const ai = { status: { claude: true, gemini: true }, calls: [], answers: {} }
   const server = http.createServer(async (req, res) => {
     let raw = ''
     for await (const chunk of req) raw += chunk
@@ -15,6 +15,7 @@ export async function startFakeAi() {
     if (req.url === '/status') return reply(200, ai.status)
     ai.calls.push({ url: req.url, body })
     if (req.url === '/run') return reply(200, { started: true })
+    if (req.url === '/check-key') return body.key.includes('wrong') ? reply(502, { error: 'Claude did not accept this key.' }) : reply(200, { result: { ok: true } })
     if (req.url === '/chat') return res.writeHead(200).end(ai.answers.chat.map((e) => JSON.stringify(e)).join('\n') + '\n')
     try {
       const { result, usage = [] } = await ai.answers[req.url.slice(1)](body)
@@ -42,9 +43,9 @@ export async function startApp() {
     ai, app, agent, db,
     internal: (method, url, body) => request(app)[method](`/internal${url}`).set('Authorization', 'Bearer local-development-only').send(body),
     async clear() {
-      for (const model of [db.Run, db.Found, db.Paper, db.Score, db.Script, db.Chat, db.Usage, db.Event]) await model.deleteMany({})
+      for (const model of [db.Run, db.Found, db.Paper, db.Score, db.Script, db.Chat, db.Usage, db.Event, db.AiKey]) await model.deleteMany({})
       ai.calls.length = 0
-      ai.status = { sample: false, claude: true, gemini: true }
+      ai.status = { claude: true, gemini: true }
     },
     async stop() {
       await db.disconnect()
