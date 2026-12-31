@@ -160,7 +160,7 @@ function useScroll(text, look) {
   return { roll, box, line, height, left, moving, setMoving, back, restart: () => jump(0), atEnd: () => at.current.y >= at.current.max }
 }
 
-export default function Stage({ title, text, onClose, onFilmed, onTake }) {
+export default function Stage({ title, text, script, onClose, onFilmed, onTake }) {
   const [look, change] = useLook()
   const stopped = useRef()
   const camera = useCamera(look, stopped)
@@ -199,7 +199,7 @@ export default function Stage({ title, text, onClose, onFilmed, onTake }) {
     try {
       const take = await camera.stop()
       const file = toFile(take.blob, title)
-      keepDraft({ file, title, text })
+      keepDraft({ file, title, text, script })
       const url = URL.createObjectURL(file)
       setTakes((list) => {
         const next = [...list, { file, url, saved: false }]
@@ -270,7 +270,7 @@ export default function Stage({ title, text, onClose, onFilmed, onTake }) {
     }
   }
   const edit = () => {
-    keepDraft({ file: takes[shown].file, title, text }) // editing needs much memory, and a phone may close the page
+    keepDraft({ file: takes[shown].file, title, text, script }) // editing needs much memory, and a phone may close the page
     setEditing(true)
   }
   const leave = () => {
@@ -406,7 +406,7 @@ export default function Stage({ title, text, onClose, onFilmed, onTake }) {
       </div>
       {editing && (
         <Suspense>
-          <Editor file={takes[shown].file} title={title} scripts={[text]} onSaved={markSaved} onClose={() => setEditing(false)} />
+          <Editor file={takes[shown].file} title={title} scripts={[{ id: script, text }]} animate={Boolean(script)} onSaved={markSaved} onClose={() => setEditing(false)} />
         </Suspense>
       )}
     </Dialog>

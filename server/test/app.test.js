@@ -265,6 +265,36 @@ describe('scripts', () => {
     expect(body.error).toMatch(/needs a Gemini API key/)
   })
 
+  it('plans animations from the spoken words and the paper of the script', async () => {
+    await t.agent.post(`/api/papers/${id}/scripts`).send({ models: ['claude-opus-5-6'] }).expect(202)
+    const script = await idle()
+    const words = ['Your', 'brain', 'uses', 'twenty', 'watts.'].map((text, i) => ({ text, start: i, end: i + 0.8 }))
+    let answer
+    t.ai.answers.animations = () => new Promise((resolve) => (answer = resolve))
+    const { body } = await t.agent.post('/api/animations').send({ words, script: script.id }).expect(202)
+    await t.agent.post('/api/animations').send({ words }).expect(409)
+    await until(() => answer)
+    expect((await t.agent.get(`/api/animations/${body.id}`)).body).toEqual({ state: 'working' })
+    answer({ result: { scenes: [{ kind: 'number' }] }, usage: [{ job: 'Plan animations', model: 'claude-sonnet-5-6', cost: 0.05 }] })
+    const done = await until(async () => {
+      const { body: plan } = await t.agent.get(`/api/animations/${body.id}`)
+      return plan.state === 'done' && plan
+    })
+    expect(done).toMatchObject({ scenes: [{ kind: 'number' }], paper: 'Paper 1' })
+    expect(t.ai.calls.at(-1).body).toMatchObject({ paper: { title: 'Paper 1' }, words, model: 'claude-sonnet-5-6' })
+    expect(await t.db.Usage.countDocuments({ job: 'Plan animations' })).toBe(1)
+
+    t.ai.answers.animations = () => { throw new Error('No key') }
+    const { body: second } = await t.agent.post('/api/animations').send({ words }).expect(202)
+    const failed = await until(async () => {
+      const { body: plan } = await t.agent.get(`/api/animations/${second.id}`)
+      return plan.state === 'failed' && plan
+    })
+    expect(failed.error).toBe('No key')
+    await t.agent.post('/api/animations').send({ words: [{ text: 'x' }] }).expect(400)
+    await t.agent.get('/api/animations/unknown').expect(404)
+  })
+
   it('chats, and changes the script only after a yes', async () => {
     await t.agent.post(`/api/papers/${id}/scripts`).send({ models: ['claude-opus-5-6'] })
     await idle()

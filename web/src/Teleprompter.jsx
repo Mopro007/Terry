@@ -35,7 +35,7 @@ function List({ scripts, error, reload, onSettings, onFilmed, offline }) {
   useEffect(() => {
     if (!current && !video) draft().then(setLeft)
   }, [current, video])
-  const texts = ready?.map(spoken) ?? []
+  const texts = ready?.map((s) => ({ id: s.id, text: spoken(s) })) ?? []
   return (
     <>
       <Band title="Teleprompter" sub="Pick a script and it opens over your camera" onSettings={onSettings} />
@@ -46,7 +46,7 @@ function List({ scripts, error, reload, onSettings, onFilmed, offline }) {
           <div className="box stack left-take">
             <p>A video from last time is not saved yet: {left.title}</p>
             <div className="row">
-              <button className="pri" onClick={() => setVideo({ ...left, scripts: [left.text], left: true })}>
+              <button className="pri" onClick={() => setVideo({ ...left, scripts: [{ id: left.script, text: left.text }], left: true })}>
                 Open it
               </button>
               <button className="txt" onClick={() => dropDraft().then(() => setLeft(null))}>
@@ -91,7 +91,7 @@ function List({ scripts, error, reload, onSettings, onFilmed, offline }) {
         {scripts && (
           <div className="stack edit-saved">
             <h3>Edit a video you already have</h3>
-            <p className="soft sm">Terry cuts the silences and adds captions. It happens on this device, and nothing is uploaded.</p>
+            <p className="soft sm">Terry cuts the silences and adds captions, animations and transitions. The video stays on this device and is not uploaded.</p>
             <div>
               <label className="sec button">
                 Choose a video
@@ -110,13 +110,14 @@ function List({ scripts, error, reload, onSettings, onFilmed, offline }) {
       </div>
       {video && (
         <Suspense>
-          <Editor {...video} onSaved={() => video.left && dropDraft()} onClose={() => setVideo(null)} />
+          <Editor {...video} animate={!offline} onSaved={() => video.left && dropDraft()} onClose={() => setVideo(null)} />
         </Suspense>
       )}
       {current && (
         <Stage
           title={current.title}
           text={spoken(current)}
+          script={offline ? undefined : current.id}
           onFilmed={onFilmed && (() => onFilmed(current))}
           onClose={() => setParams({}, { replace: true })}
         />

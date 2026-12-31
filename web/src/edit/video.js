@@ -3,7 +3,9 @@ import {
   ALL_FORMATS, AudioBufferSink, AudioBufferSource, BlobSource, BufferTarget, canEncodeAudio, canEncodeVideo, CanvasSource,
   Input, Mp4OutputFormat, Output, Quality, VideoSampleSink, WebMOutputFormat,
 } from 'mediabunny'
+import { Composer } from './compose.js'
 import { pieces, toEdited, total } from './cuts.js'
+import { loadFonts } from './draw.js'
 
 export const canEdit = () => 'VideoEncoder' in window && 'AudioEncoder' in window && 'AudioDecoder' in window
 
@@ -98,8 +100,6 @@ export function drawCaption(pen, width, height, captions, time, place) {
   })
 }
 
-export const loadFont = () => document.fonts.load('700 40px "Instrument Sans Variable"')
-
 /** The kept sound, one part after the other, with tiny fades at the cuts. */
 function cutSound(sound, keep) {
   const { sampleRate: rate, numberOfChannels } = sound
@@ -138,9 +138,12 @@ async function pickOutput(width, height, sound) {
   throw new Error('This browser can’t write videos.')
 }
 
-/** Write the edited video: only the parts in `keep`, with the captions drawn on the picture. */
-export async function makeVideo({ file, sound, keep, captions, place, onShare, signal }) {
-  await loadFont()
+/**
+ * Write the edited video: only the parts in `keep`, with the captions drawn on the picture.
+ * `look`: { scenes, joints, style, layout }, the animations and transitions.
+ */
+export async function makeVideo({ file, sound, keep, captions, place, look, onShare, signal }) {
+  await loadFonts().catch(() => {}) // a missing font is no reason to lose the video
   const input = open(file)
   let output
   try {
@@ -153,6 +156,8 @@ export async function makeVideo({ file, sound, keep, captions, place, onShare, s
     canvas.width = width
     canvas.height = height
     const pen = canvas.getContext('2d', { alpha: false })
+
+    const composer = look.scenes.length || look.joints.length ? new Composer(width, height) : null
 
     const kind = await pickOutput(width, height, sound)
     output = new Output({ format: kind.format, target: new BufferTarget() })
@@ -186,7 +191,10 @@ export async function makeVideo({ file, sound, keep, captions, place, onShare, s
         if (timestamp < keep[part].start) continue
         const time = previous < 0 ? 0 : toEdited(timestamp, keep)
         if (time <= previous) continue
-        sample.draw(pen, 0, 0, width, height)
+        if (composer) {
+          composer.see((sheet) => sample.draw(sheet, 0, 0, width, height), part)
+          composer.draw(pen, look, time)
+        } else sample.draw(pen, 0, 0, width, height)
         drawCaption(pen, width, height, captions, time, place)
         await addSound(time + 1)
         await pictures.add(time, Math.min(duration || 1 / 30, Math.max(0.001, length - time)))

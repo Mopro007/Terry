@@ -82,6 +82,16 @@ export function toEdited(time, keep) {
   return before
 }
 
+/** The other way: the moment of the recording that the edited video shows at `time`. */
+export function fromEdited(time, keep) {
+  let left = Math.max(0, time)
+  for (const { start, end } of keep) {
+    if (left < end - start) return start + left
+    left -= end - start
+  }
+  return keep.at(-1)?.end ?? 0
+}
+
 /** Pieces short enough for the speech model, split in the pauses where possible. */
 export function pieces(keep, longest = 28) {
   const out = []

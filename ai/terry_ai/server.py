@@ -9,7 +9,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel
 
-from . import agent, jobs, runner
+from . import agent, animations, jobs, runner
 from .config import LOCAL_WEB, sample_mode, shared_secret
 from .providers import ModelError, Usage, has_claude_key, has_gemini_key
 
@@ -47,6 +47,18 @@ class ReviewBody(BaseModel):
     paper: dict
     model: str
     script: dict
+
+
+class Word(BaseModel):
+    text: str
+    start: float
+    end: float
+
+
+class AnimationsBody(BaseModel):
+    paper: dict | None = None
+    model: str
+    words: list[Word]
 
 
 class ChatBody(BaseModel):
@@ -95,6 +107,11 @@ def rewrite(body: RewriteBody) -> dict:
 @app.post("/review", dependencies=[Guard])
 def review(body: ReviewBody) -> dict:
     return answer(jobs.review(body.paper, body.model, body.script))
+
+
+@app.post("/animations", dependencies=[Guard])
+def plan_animations(body: AnimationsBody) -> dict:
+    return answer(animations.plan(body.paper, body.model, [w.model_dump() for w in body.words]))
 
 
 @app.post("/chat", dependencies=[Guard])
