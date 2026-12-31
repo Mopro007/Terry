@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router'
 import { patch, useData } from './api.js'
 import { keepScripts } from './offline.js'
 import { author, claimCount, openClaims } from './Script.jsx'
-import { attempt, Band, length, Loading, Problem, spoken, STATUS, toast } from './ui.jsx'
+import { attempt, Band, length, Loading, Problem, Ring, spoken, STATUS, toast } from './ui.jsx'
 
 const working = (s) => s.job && !s.job.error
 
@@ -35,7 +35,7 @@ export default function Scripts({ version, onOpen, onSettings }) {
       <Band title="Scripts" sub="Everything you asked Terry to write" onSettings={onSettings} />
       <div className="wrap">
         {error && <Problem error={error} onRetry={reload} />}
-        {!data && !error && <Loading />}
+        {!data && !error && <Loading>Opening your scripts</Loading>}
         {data && !groups.length && <p>No scripts yet. Open a paper and choose Write script.</p>}
         {groups.map(([name, list]) => (
           <section className="grp" key={name}>
@@ -47,7 +47,7 @@ export default function Scripts({ version, onOpen, onSettings }) {
               <div className="item" key={s.id}>
                 <div>
                   <h3>{s.title}</h3>
-                  {working(s) && <p className="soft">Terry is working on it.</p>}
+                  {working(s) && <p className="soft working"><Ring /> Terry is working on it.</p>}
                   {s.job?.error && <p className="warn sm">{s.job.error}</p>}
                   {s.status === 'pick' && <p className="soft">The model names stay hidden until you choose.</p>}
                   {s.hook && s.status !== 'pick' && (

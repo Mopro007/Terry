@@ -1,33 +1,8 @@
 import { useState } from 'react'
 import { post } from './api.js'
-import { spike } from './ui.jsx'
+import { Edge, Ring, Terry, Typed } from './ui.jsx'
 
-// Where the nerve cells fire on each channel, from 0 to 100, and how strongly.
-const CHANNELS = [
-  ['core', [[14, 0.9], [22, 0.7], [71, 1]]],
-  ['', [[48, 0.35], [83, 0.3]]],
-  ['brain_data', [[34, 0.8], [58, 0.95]]],
-  ['', [[9, 0.3], [66, 0.4]]],
-  ['bci', [[27, 1], [44, 0.7], [90, 0.85]]],
-  ['', [[19, 0.35], [76, 0.3]]],
-  ['core', [[39, 0.8], [52, 1], [86, 0.7]]],
-]
-const Channels = () => (
-  <div className="channels" aria-hidden="true">
-    <svg viewBox="0 0 800 700" preserveAspectRatio="xMidYMid slice">
-      {CHANNELS.map(([area, spikes], row) => {
-        const base = 84 + row * 96
-        let x = 0
-        const line = spikes.map(([at, size]) => {
-          const from = `M${x} ${base}H${at * 8 - 32}`
-          x = at * 8 + 32
-          return from + spike(at * 8, base, base - 72 * size, 32)
-        })
-        return <path key={row} className={area && `a-${area}`} d={`${line.join('')}M${x} ${base}H800`} />
-      })}
-    </svg>
-  </div>
-)
+const HELLO = 'I read the papers. You tell the story.'
 
 export default function Login({ session, onDone }) {
   const [error, setError] = useState('')
@@ -48,9 +23,17 @@ export default function Login({ session, onDone }) {
 
   return (
     <main className="entry">
-      <Channels />
+      <div className="hello">
+        <div>
+          <Terry />
+          <h1 aria-label={HELLO}>
+            <Typed text={HELLO} pace={45} most={2000} />
+          </h1>
+        </div>
+        <Edge />
+      </div>
       <div className="login">
-        <h1>{setup ? 'Set up Terry' : 'Terry'}</h1>
+        <h2>{setup ? 'Set up Terry' : 'Sign in to Terry'}</h2>
         <p>
           {setup
             ? 'Create your account. It is the only one, and nobody else can sign up after you.'
@@ -79,6 +62,7 @@ export default function Login({ session, onDone }) {
             </p>
           )}
           <button className="pri" disabled={busy}>
+            {busy && <Ring />}
             {busy ? 'One moment' : setup ? 'Create account' : 'Sign in'}
           </button>
         </form>
