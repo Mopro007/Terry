@@ -10,10 +10,10 @@ const FRAME = 0.02
 const SHORTEST_SOUND = 0.08 // anything shorter is a click, not a word
 const CLEAR = 12 // dB between voice and room. With less, a cut could remove words.
 
-const percentile = (sorted, share) => sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * share))]
+export const percentile = (sorted, share) => sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * share))]
 
 /** The loudness of each 20 ms, in dB. */
-function loudness(samples, rate) {
+export function loudness(samples, rate) {
   const size = Math.round(rate * FRAME)
   const levels = []
   for (let from = 0; from < samples.length; from += size) {

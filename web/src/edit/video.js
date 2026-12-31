@@ -6,6 +6,7 @@ import {
 import { Composer } from './compose.js'
 import { pieces, toEdited, total } from './cuts.js'
 import { loadFonts } from './draw.js'
+import { mix } from './music.js'
 
 export const canEdit = () => 'VideoEncoder' in window && 'AudioEncoder' in window && 'AudioDecoder' in window
 
@@ -141,8 +142,9 @@ async function pickOutput(width, height, sound) {
 /**
  * Write the edited video: only the parts in `keep`, with the captions drawn on the picture.
  * `look`: { scenes, joints, style, layout }, the animations and transitions.
+ * `music`: { sound, gain }, or nothing.
  */
-export async function makeVideo({ file, sound, keep, captions, place, look, onShare, signal }) {
+export async function makeVideo({ file, sound, keep, captions, place, look, music, onShare, signal }) {
   await loadFonts().catch(() => {}) // a missing font is no reason to lose the video
   const input = open(file)
   let output
@@ -159,7 +161,10 @@ export async function makeVideo({ file, sound, keep, captions, place, look, onSh
 
     const composer = look.scenes.length || look.joints.length ? new Composer(width, height) : null
 
-    const kind = await pickOutput(width, height, sound)
+    const speech = cutSound(sound, keep)
+    const audio = music?.gain ? await mix(speech, music) : speech
+    signal.throwIfAborted()
+    const kind = await pickOutput(width, height, audio)
     output = new Output({ format: kind.format, target: new BufferTarget() })
     const pictures = new CanvasSource(canvas, { codec: kind.video, quality: VIDEO })
     const voice = new AudioBufferSource({ codec: kind.audio, quality: AUDIO })
@@ -167,7 +172,6 @@ export async function makeVideo({ file, sound, keep, captions, place, look, onSh
     output.addAudioTrack(voice)
     await output.start()
 
-    const audio = cutSound(sound, keep)
     let heard = 0
     /** Keep the sound a little ahead of the picture, so neither waits in memory. */
     const addSound = async (until) => {
