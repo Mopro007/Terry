@@ -38,6 +38,10 @@ In **Settings**, the owner (the account made during setup) can create an invite 
 - Saved keys are encrypted with `KEYS_SECRET`. If you deployed before it existed, sync the Blueprint or add it to terry-web yourself, as a long random text. If it changes, everyone has to paste their keys again.
 - Terry sends no email. If someone forgets their password, run `npm run reset-password -- person@example.com` with your `MONGODB_URI` in `.env`.
 
+## See who uses Terry
+
+The owner has an admin page at `/admin`: how many accounts there are, who is active, how much each person uses Terry, and what the AI work costs. It only counts, and never shows anyone's keys, papers, scripts or chats. The owner can suspend an account there, which signs the person out and stops their runs and AI requests, and restore it later. Nothing is deleted.
+
 ## How it works
 
 ```text

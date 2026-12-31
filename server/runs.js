@@ -81,7 +81,7 @@ export async function tick(now = new Date()) {
       await kick(run._id)
     }
     let running = await Run.countDocuments({ status: 'running' })
-    for (const user of await User.find().sort({ _id: 1 }).lean()) {
+    for (const user of await User.find({ suspendedAt: null }).sort({ _id: 1 }).lean()) {
       if (running >= MAX_AT_ONCE) break // the next tick starts the others
       const settings = await Settings.findOne({ userId: user._id }).lean()
       if (!settings) continue
@@ -136,6 +136,11 @@ const fail = (run, error) =>
     Found.deleteMany({ run: run._id }),
   )
 
+/** For an account that was suspended. */
+export async function stopRuns(userId) {
+  for (const run of await Run.find({ userId, status: 'running' }).lean()) await fail(run, ai.SUSPENDED)
+}
+
 // ---------- the next step ----------
 
 const forAi = (p) => ({ key: String(p._id), arxivId: p.arxivId, doi: p.doi, title: p.title, abstract: p.abstract })
@@ -150,7 +155,11 @@ export async function nextStep(runId) {
     const run = await Run.findOneAndUpdate({ _id: runId, status: 'running' }, { lastSeenAt: new Date() }, { returnDocument: 'after' })
     if (!run) return null
     const settings = await Settings.findOne({ userId: run.userId }).lean()
-    const { keys, sample } = await ai.access(run.userId)
+    const { keys, sample, suspended } = await ai.access(run.userId)
+    if (suspended) {
+      await fail(run, ai.SUSPENDED)
+      return null
+    }
     if (run.sample === false && sample) {
       await fail(run, ai.NO_KEY)
       return null

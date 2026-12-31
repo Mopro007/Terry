@@ -1,6 +1,7 @@
 import crypto from 'node:crypto'
 import express from 'express'
 import mongoose from 'mongoose'
+import { admin } from './admin.js'
 import * as ai from './ai.js'
 import * as animations from './animations.js'
 import * as auth from './auth.js'
@@ -105,6 +106,7 @@ api.post('/login', async (req, res) => {
     throw new HttpError(401, 'Wrong email or password.')
   }
   auth.forgetFailures(req.ip)
+  if (user.suspendedAt) throw new HttpError(403, 'This account is suspended. Please contact the owner of Terry.')
   await auth.signIn(res, user)
   res.json(await session(user))
 })
@@ -115,6 +117,7 @@ api.post('/logout', async (req, res) => {
 })
 
 api.use(auth.requireUser)
+api.use('/admin', auth.ownerOnly, admin)
 
 // ---------- papers ----------
 
@@ -519,21 +522,20 @@ api.delete('/keys/:provider', async (req, res) => {
 
 // ---------- invite people ----------
 
-const ownerOnly = (req, _res, next) => next(req.user.owner ? undefined : new HttpError(403, 'Only the owner of this Terry can do that.'))
 async function inviteView(res) {
   const [owner, people] = await Promise.all([User.findOne({ owner: true }).lean(), User.countDocuments({ owner: { $ne: true } })])
   res.json({ code: owner.invite ?? null, people })
 }
 
-api.get('/invite', ownerOnly, (_req, res) => inviteView(res))
+api.get('/invite', auth.ownerOnly, (_req, res) => inviteView(res))
 
 /** A new link. The old one stops working. */
-api.post('/invite', ownerOnly, async (req, res) => {
+api.post('/invite', auth.ownerOnly, async (req, res) => {
   await User.updateOne({ _id: req.user._id }, { invite: crypto.randomBytes(16).toString('base64url') })
   await inviteView(res)
 })
 
-api.delete('/invite', ownerOnly, async (req, res) => {
+api.delete('/invite', auth.ownerOnly, async (req, res) => {
   await User.updateOne({ _id: req.user._id }, { $unset: { invite: 1 } })
   await inviteView(res)
 })

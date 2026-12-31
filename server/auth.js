@@ -8,6 +8,7 @@ const scrypt = promisify(crypto.scrypt)
 const COOKIE = production ? '__Host-terry' : 'terry'
 const SESSION_DAYS = 90
 const MAX_FAILURES = 5
+const SEEN_EVERY = 10 * 60_000
 const FAILURE_WINDOW = 15 * 60_000
 
 const sha256 = (text) => crypto.createHash('sha256').update(text).digest('hex')
@@ -58,7 +59,10 @@ export async function currentUser(req) {
   const token = readToken(req)
   if (!token) return null
   const session = await Session.findOne({ tokenHash: sha256(token), expiresAt: { $gt: new Date() } }).lean()
-  return session ? User.findById(session.userId).lean() : null
+  const user = session && (await User.findById(session.userId).lean())
+  if (!user || user.suspendedAt) return null
+  if (!(Date.now() - user.lastSeenAt < SEEN_EVERY)) await User.updateOne({ _id: user._id }, { lastSeenAt: new Date() })
+  return user
 }
 
 export async function requireUser(req, _res, next) {
@@ -66,6 +70,8 @@ export async function requireUser(req, _res, next) {
   if (!req.user) throw new HttpError(401, 'Please sign in.')
   next()
 }
+
+export const ownerOnly = (req, _res, next) => next(req.user.owner ? undefined : new HttpError(403, 'Only the owner of this Terry can do that.'))
 
 /** Other websites must not be able to act with your cookie. */
 export function sameOrigin(req, _res, next) {

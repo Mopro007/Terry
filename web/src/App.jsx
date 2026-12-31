@@ -13,6 +13,7 @@ import Trends from './Trends.jsx'
 import { leave } from './motion.js'
 import { Icon, Loading, Terry as Face, Toast } from './ui.jsx'
 
+const Admin = lazy(() => import('./Admin.jsx')) // only the owner needs it
 const RecordTest = lazy(() => import('./RecordTest.jsx'))
 const TABS = [
   ['/', 'papers', 'Top papers'],
@@ -144,6 +145,16 @@ function SignedIn({ session, onChange, onSignOut }) {
             <Route path="/scripts" element={<Scripts {...page} />} />
             <Route path="/teleprompter" element={<Teleprompter {...page} />} />
             <Route path="/trends" element={<Trends {...page} />} />
+            {session.user.owner && (
+              <Route
+                path="/admin"
+                element={
+                  <Suspense fallback={<Loading />}>
+                    <Admin {...page} />
+                  </Suspense>
+                }
+              />
+            )}
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </main>
@@ -159,6 +170,13 @@ function SignedIn({ session, onChange, onSignOut }) {
             <span>{name}</span>
           </NavLink>
         ))}
+        {/* On a phone the bar has no room for a fifth tab, so there the link is in Settings. */}
+        {session.user.owner && (
+          <NavLink to="/admin" className="hide">
+            <Icon name="admin" />
+            <span>Admin</span>
+          </NavLink>
+        )}
       </nav>
       {paper && (
         <PaperDialog

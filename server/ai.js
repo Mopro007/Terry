@@ -48,13 +48,14 @@ export async function readStatus(limit) {
  * Only the owner may use the keys in the environment. Everybody else has their own or none.
  */
 export async function access(userId) {
-  const [user, keys] = await Promise.all([User.findById(userId, 'owner').lean(), readKeys(userId)])
+  const [user, keys] = await Promise.all([User.findById(userId, 'owner suspendedAt').lean(), readKeys(userId)])
   const owner = user?.owner === true
   const known = !owner || status.claude !== null
   const has = Object.fromEntries(Object.keys(PROVIDERS).map((p) => [p, Boolean(keys[p] || (owner && status[p]))]))
-  return { keys: { ...keys, owner }, known, ...has, sample: known && !Object.values(has).some(Boolean) }
+  return { keys: { ...keys, owner }, suspended: Boolean(user?.suspendedAt), known, ...has, sample: known && !Object.values(has).some(Boolean) }
 }
 
+export const SUSPENDED = 'This account is suspended.'
 export const NO_KEY = 'Terry needs your own AI key for this. Add it in Settings.'
 
 /** Stop early without a key for this model. Sample papers are the exception: they work without one. */
@@ -67,7 +68,8 @@ export async function needKey(userId, model, isSample) {
 
 /** Every request that can cost money goes through here, with the keys of the person it is for. */
 export async function call(userId, path, body, limit) {
-  const { keys } = await access(userId)
+  const { keys, suspended } = await access(userId)
+  if (suspended) throw new HttpError(403, SUSPENDED)
   return send(path, { ...body, keys }, limit)
 }
 
