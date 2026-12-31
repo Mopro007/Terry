@@ -7,7 +7,7 @@ import { Composer, isBusy } from './edit/compose.js'
 import { findSpeech, PACES, toEdited, total } from './edit/cuts.js'
 import { loadFonts, STYLES } from './edit/draw.js'
 import { readFrames } from './edit/frames.js'
-import Music, { useMusic } from './edit/Music.jsx'
+import Music, { Terms, useMusic } from './edit/Music.jsx'
 import { Animations, Captions, Deaf, Silences, Transitions, Words } from './edit/panels.jsx'
 import { withPaper } from './edit/paper.js'
 import Paper, { usePaper } from './edit/Paper.jsx'
@@ -253,7 +253,7 @@ export default function Editor({ file, title, scripts, animate, onSaved, onClose
     },
     {
       id: 'music', name: 'Music', icon: 'music', on: Boolean(music.mix), state: music.state === 'loading' ? 'Opening' : music.id === 'off' || music.state === 'failed' ? 'Off' : `${music.volume}%`,
-      panel: () => <Music music={music} />,
+      panel: () => <Music music={music} onListen={() => player.current.pause()} />,
     },
   ].filter(Boolean)
   const open = phase === 'ready' && tools.find((t) => t.id === tool)
@@ -329,6 +329,7 @@ export default function Editor({ file, title, scripts, animate, onSaved, onClose
                 <button className="sec wide" onClick={() => setPhase('ready')}>
                   Change something
                 </button>
+                {music.credit && <Terms song={music.song} />}
                 <p className="sm soft">Your original video is not changed.</p>
               </>
             )}

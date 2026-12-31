@@ -16,8 +16,7 @@ export const TRACKS = [
   { id: 'big-village', name: 'The Big Village', source: `${from}/Komiku_-_Its_time_for_adventure_-_02_Le_Grand_Village` },
   { id: 'sunflowers', name: 'Sunflower Field', source: `${from}/Komiku_-_Its_time_for_adventure_-_03_Champ_de_tournesol` },
   { id: 'upside-down', name: 'The Upside Down World', source: `${from}_vol_4/Komiku_-_Its_time_for_adventure_vol_4_-_12_The_Upside_Down_World` },
-].map((track) => ({ ...track, artist: 'Komiku', url: files[`./music/${track.id}.mp3`] }))
-export const LICENSE = 'https://creativecommons.org/publicdomain/zero/1.0/'
+].map((track) => ({ ...track, artist: 'Komiku', free: true, license: 'https://creativecommons.org/publicdomain/zero/1.0/', url: files[`./music/${track.id}.mp3`] }))
 
 const LONGEST = 10 * 60 // seconds of a person's own music
 const [QUIETEST, LOUDEST] = [32, 8] // dB below the voice, at both ends of the slider
@@ -31,14 +30,19 @@ export function gainFor(volume, voice, music) {
   return 10 ** ((voice - music - QUIETEST + (QUIETEST - LOUDEST) * (volume / 100)) / 20)
 }
 
-/** Read a track or a person's own file. Returns { sound, level }. */
+/** Read a song ({ url, cut }) or a person's own file. Returns { sound, level }. `cut`: load only so many bytes. */
 export async function openMusic(what, context) {
-  const data = await (what instanceof Blob ? what.arrayBuffer() : fetch(what).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error('The music did not load. Check your internet connection.')))))
+  const load = async ({ url, cut }) => {
+    const answer = await fetch(url, cut ? { headers: { Range: `bytes=0-${cut - 1}` } } : {}).catch(() => null)
+    if (!answer?.ok) throw new Error('This song did not load. Check your internet connection, or choose another one.')
+    return answer.arrayBuffer()
+  }
+  const data = await (what instanceof Blob ? what.arrayBuffer() : load(what))
   let sound
   try {
     sound = await context.decodeAudioData(data)
   } catch {
-    throw new Error('Terry can’t read this file. Try an MP3 or M4A.')
+    throw new Error('Terry can’t read this music. Try another song, or an MP3 or M4A of your own.')
   }
   if (sound.duration > LONGEST) throw new Error('Choose music of up to ten minutes.')
   return { sound, level: level(sound.getChannelData(0), sound.sampleRate) }

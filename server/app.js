@@ -11,8 +11,8 @@ const WEB = path.join(ROOT, 'web', 'dist')
 
 const HEADERS = {
   'Content-Security-Policy':
-    // The phone downloads the speech model for captions from Hugging Face and runs it with WebAssembly.
-    "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' https://huggingface.co https://*.hf.co; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'",
+    // The phone downloads the speech model for captions and the songs from Hugging Face. The model runs with WebAssembly.
+    "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' https://huggingface.co https://*.hf.co; img-src 'self' data: blob:; media-src 'self' blob: https://huggingface.co https://*.hf.co; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'",
   'Permissions-Policy': 'camera=(self), microphone=(self), screen-wake-lock=(self)',
   'Referrer-Policy': 'same-origin',
   'X-Content-Type-Options': 'nosniff',
