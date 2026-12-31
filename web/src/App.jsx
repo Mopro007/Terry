@@ -2,15 +2,18 @@ import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import { Navigate, NavLink, Route, Routes, useLocation, useSearchParams } from 'react-router'
 import { get } from './api.js'
 import { dropDraft } from './edit/draft.js'
+import Dashboard from './Dashboard.jsx'
 import { isApp } from './install.js'
 import Landing from './Landing.jsx'
 import Login from './Login.jsx'
 import { clearSaved, isKnownDevice, isNewPerson, savedScripts } from './offline.js'
+import Onboarding from './Onboarding.jsx'
 import PaperDialog from './PaperDialog.jsx'
 import Papers from './Papers.jsx'
 import Scripts from './Scripts.jsx'
 import Settings from './Settings.jsx'
 import Teleprompter from './Teleprompter.jsx'
+import Terms from './Terms.jsx'
 import Trends from './Trends.jsx'
 import { leave } from './motion.js'
 import { Icon, Loading, Terry as Face, Toast } from './ui.jsx'
@@ -21,6 +24,7 @@ const TABS = [
   ['/scripts', 'scripts', 'Scripts'],
   ['/teleprompter', 'teleprompter', 'Teleprompter'],
   ['/trends', 'trends', 'Trends'],
+  ['/dashboard', 'account', 'Dashboard'],
 ]
 
 export default function App() {
@@ -36,6 +40,7 @@ export default function App() {
             </Suspense>
           }
         />
+        <Route path="/terms" element={<Terms />} />
         <Route path="*" element={<Terry />} />
       </Routes>
       <Toast />
@@ -52,9 +57,9 @@ function forgetDevice() {
 function Terry() {
   const [session, setSession] = useState(null)
   const [slow, setSlow] = useState(false)
-  const { pathname, search } = useLocation()
-  // Terry's address in a browser. The installed app goes straight to signing in.
-  const front = pathname === '/' && !new URLSearchParams(search).has('invite') && !isApp()
+  const { pathname } = useLocation()
+  // Terry's address in a browser. The installed app goes straight to signing up or in.
+  const front = pathname === '/' && !isApp()
   const load = useCallback(async () => {
     try {
       const next = await get('/session')
@@ -97,17 +102,15 @@ function Terry() {
   }
   if (session.offline) return <Offline onRetry={load} />
   if (!session.user && !session.needsSetup && front) return <Landing />
+  // The first time somebody opens the installed app, it asks them to sign up.
+  if (!session.user && pathname === '/' && session.signup && !isKnownDevice()) return <Navigate to="/sign-up" replace />
   if (!session.user) return <Login session={session} onDone={load} />
-  return (
-    <SignedIn
-      session={session}
-      onChange={load}
-      onSignOut={() => {
-        forgetDevice()
-        load()
-      }}
-    />
-  )
+  const signedOut = () => {
+    forgetDevice()
+    load()
+  }
+  if (session.step) return <Onboarding session={session} onDone={load} onSignOut={signedOut} />
+  return <SignedIn session={session} onChange={load} onSignOut={signedOut} />
 }
 
 function Offline({ onRetry }) {
@@ -152,6 +155,7 @@ function SignedIn({ session, onChange, onSignOut }) {
             <Route path="/scripts" element={<Scripts {...page} />} />
             <Route path="/teleprompter" element={<Teleprompter {...page} />} />
             <Route path="/trends" element={<Trends {...page} />} />
+            <Route path="/dashboard" element={<Dashboard {...page} onSignOut={onSignOut} />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </main>

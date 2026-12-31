@@ -8,7 +8,10 @@ import { attempt, copy, Edge, Icon, Terry, Typed } from './ui.jsx'
 const HELLO = 'I read the papers. You tell the story.'
 
 /** Pages in the footer. Each one must be open to people without an account. */
-const LINKS = [['/sign-in', 'Sign in']]
+const LINKS = [
+  ['/terms', 'Terms'],
+  ['/sign-in', 'Sign in'],
+]
 
 const WHO = [
   ['Researchers', 'Show people what is new in your field, with a source for every claim.'],
@@ -23,7 +26,7 @@ const NEEDS = [
   ['Computer', 'Chrome or Edge 123 or newer, or Safari 26 on a Mac.'],
   ['Camera and microphone', 'Only to record. Your videos stay on your device.'],
   ['Internet', 'Approved scripts also open in the teleprompter without it.'],
-  ['An AI key', 'From Claude, Gemini or OpenAI. Gemini has a free tier. You pay the AI company for what you use, and Terry itself is free.'],
+  ['An AI key', 'From Claude, Gemini or OpenAI. Gemini has a free tier. You pay the AI company for what you use, and Terry itself is free for now.'],
 ]
 
 const Share = () => (
