@@ -1,0 +1,15 @@
+/* Layout of the video editor's tools. Colors and controls come from styles.css. */
+.cutter .tools,.cutter .styles{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+.cutter .tools{margin-inline:-16px;padding-inline:16px}
+.cutter .tools button,.cutter .styles button{flex:none}
+/* A long tool scrolls by itself, so the video and the save button stay in view. */
+.cutter .tool{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;grid-auto-rows:max-content;max-height:32vh;overflow-y:auto}
+.cutter .styles button{display:grid;gap:4px;justify-items:center;padding:6px 6px 4px}
+.cutter .styles canvas{width:84px;height:60px;border-radius:6px;display:block}
+.cutter .player .num{white-space:nowrap}
+.cutter .player input{display:block}
+.cutter .marks{position:relative;height:4px}
+.cutter .marks i{position:absolute;inset-block:0;border-radius:2px;background:currentColor;opacity:.6}
+.cutter .scene{flex-wrap:wrap}
+.cutter .scene .txt{flex:1;text-align:start}
+.cutter .scene p{flex-basis:100%}

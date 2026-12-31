@@ -41,6 +41,16 @@ async function work(runId) {
 }
 const runningOf = (user) => t.db.Run.findOne({ userId: user._id, status: 'running' }).lean()
 const decided = (id) => until(async () => (await t.db.Run.findById(id).lean()).sample !== undefined)
+/** Asks for animations as Ada and waits until the plan has this state. */
+async function plan(state) {
+  t.ai.answers.animations = () => ({ result: { scenes: [] }, usage: [] })
+  const words = ['Your', 'brain', 'uses', 'twenty', 'watts.'].map((text, i) => ({ text, start: i, end: i + 0.8 }))
+  const { body } = await ada.post('/api/animations').send({ words }).expect(202)
+  return until(async () => {
+    const { body: job } = await ada.get(`/api/animations/${body.id}`)
+    return job.state === state && job
+  })
+}
 const callsTo = (url) => t.ai.calls.filter((c) => c.url === url)
 
 describe('invite', () => {
@@ -136,6 +146,10 @@ describe('whose key pays', () => {
     expect(callsTo('/chat')[0].body.user).toBe(String(guest._id))
     await ada.post(`/api/papers/${adasPaper}/scripts`).send({ models: ['gemini-4-hydrogen'] }).expect(400)
   })
+  it('sends her key with animations', async () => {
+    await plan('done')
+    expect(callsTo('/animations').at(-1).body.keys).toEqual({ claude: ADAS_KEY, owner: false })
+  })
   it('counts her cost as hers', async () => {
     expect((await ada.get('/api/settings')).body.spent).toBeCloseTo(0.8 + 0.5) // samples cost nothing in real life; the fake bills them
     expect((await t.agent.get('/api/settings')).body.spent).toBeCloseTo(0.5)
@@ -147,6 +161,8 @@ describe('whose key pays', () => {
     expect(await work(run._id)).toEqual([])
     expect(await t.db.Run.findById(run._id).lean()).toMatchObject({ status: 'failed', error: expect.stringMatching(/your own AI key/) })
     t.ai.calls.length = 0
+    expect((await plan('failed')).error).toMatch(/your own AI key/)
+    expect(callsTo('/animations')).toEqual([])
     await ada.post(`/api/papers/${adasPaper}/scripts`).send({ models: ['claude-opus-5-6'] }).expect(400)
     await ada.post(`/api/papers/${adasPaper}/chat`).send({ question: 'Why?' }).expect(400)
     expect(t.ai.calls).toEqual([])

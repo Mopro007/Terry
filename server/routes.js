@@ -2,6 +2,7 @@ import crypto from 'node:crypto'
 import express from 'express'
 import mongoose from 'mongoose'
 import * as ai from './ai.js'
+import * as animations from './animations.js'
 import * as auth from './auth.js'
 import { BRIEF_MODELS, config, DEFAULT_KEYWORDS, DEFAULT_RUBRIC, modelName, MODELS } from './config.js'
 import { Chat, Event, Paper, PERSONAL, Run, Score, Script, Settings, User } from './db.js'
@@ -241,6 +242,18 @@ api.post('/scripts/:id/pick', async (req, res) => {
 api.post('/scripts/:id/rewrite', async (req, res) => {
   const instruction = text(req.body.instruction, 1000, 'Say what should change, in up to 1,000 characters.')
   res.status(202).json(scriptView((await scripts.rewrite(req.user._id, await findScript(req), instruction)).toObject()))
+})
+
+// ---------- video animations ----------
+
+api.post('/animations', async (req, res) => {
+  const { words, script } = req.body
+  if (script != null && !mongoose.isObjectIdOrHexString(script)) throw new HttpError(400, 'Unknown script.')
+  res.status(202).json(await animations.start(req.user._id, { words, script }))
+})
+
+api.get('/animations/:plan', (req, res) => {
+  res.json(animations.read(req.user._id, req.params.plan))
 })
 
 // ---------- chat ----------

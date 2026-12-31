@@ -76,3 +76,44 @@ def chat_answer(saved: dict, question: str) -> str:
         "With a Claude API key, I read the whole paper, answer from it, search your saved papers and suggest script edits.\n\n"
         f"For now, here is the short version of the paper: {brief(saved)}"
     )
+
+
+def animations(count: int) -> dict:
+    """Three example scenes, spread over a video of `count` words."""
+
+    def item(label: str, icon: str, cue: int, value: float | None = None, unit: str = "", activity: str = "quiet"):
+        return {
+            "label": label,
+            "detail": "",
+            "icon": icon,
+            "value": value,
+            "unit": unit,
+            "activity": activity,
+            "cue": cue,
+        }
+
+    def scene(kind: str, title: str, part: int, items: list) -> dict:
+        first = count * part // 7
+        span = max(1, count // 7)
+        placed = [item(*args[:2], first + i * span // len(items), *args[2:]) for i, args in enumerate(items)]
+        return {
+            "kind": kind,
+            "title": title,
+            "first_word": first,
+            "last_word": first + span,
+            "items": placed,
+            "shapes": [],
+        }
+
+    return {
+        "scenes": [
+            scene("steps", "Sample scene: steps", 1, [("Paper", "book"), ("Script", "speech"), ("Video", "camera")]),
+            scene(
+                "signals",
+                "Sample scene: signals",
+                3,
+                [("Quiet cell", "none", None, "", "rare"), ("Busy cell", "none", None, "", "bursts")],
+            ),
+            scene("compare", "Sample scene: compare", 5, [("Before", "question"), ("After", "idea")]),
+        ]
+    }
