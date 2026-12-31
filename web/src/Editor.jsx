@@ -7,8 +7,11 @@ import { Composer, isBusy } from './edit/compose.js'
 import { findSpeech, PACES, toEdited, total } from './edit/cuts.js'
 import { loadFonts, STYLES } from './edit/draw.js'
 import { readFrames } from './edit/frames.js'
+import Music, { useMusic } from './edit/Music.jsx'
 import { Animations, Captions, Deaf, Silences, Transitions, Words } from './edit/panels.jsx'
-import { clock, toggle, useClock } from './edit/player.js'
+import { withPaper } from './edit/paper.js'
+import Paper, { usePaper } from './edit/Paper.jsx'
+import { clock, seek, toggle, useClock } from './edit/player.js'
 import { anchor, onStage, TRANSITIONS, transitions } from './edit/scenes.js'
 import Timeline from './edit/Timeline.jsx'
 import { canEdit, drawCaption, listen, makeVideo, readSound } from './edit/video.js'
@@ -129,9 +132,12 @@ export default function Editor({ file, title, scripts, animate, onSaved, onClose
   const keep = useMemo(() => (sound ? findSpeech(sound.getChannelData(0), sound.sampleRate, PACES[options.pace]) : []), [sound, options.pace])
   const shown = useMemo(() => (options.captions && keep.length ? onEdited(captions, keep) : []), [captions, keep, options.captions])
 
+  const paper = usePaper({ captions, keep, script: about })
+  const music = useMusic({ video: player, sound, keep })
+  const animated = useMemo(() => (keep.length ? onStage(plan.scenes, keep) : []), [plan.scenes, keep])
   const look = useMemo(
-    () => ({ scenes: keep.length ? onStage(plan.scenes, keep) : [], joints: transitions(keep, join), style: options.style, layout: options.layout }),
-    [plan.scenes, keep, join, options.style, options.layout],
+    () => ({ scenes: withPaper(animated, paper.scenes), joints: transitions(keep, join), style: options.style, layout: options.layout }),
+    [animated, paper.scenes, keep, join, options.style, options.layout],
   )
 
   const pick = (next) => {
@@ -170,7 +176,7 @@ export default function Editor({ file, title, scripts, animate, onSaved, onClose
     let last = 0
     try {
       const blob = await makeVideo({
-        file, sound, keep, captions: shown, place: options.place, look, signal,
+        file, sound, keep, captions: shown, place: options.place, look, music: music.mix, signal,
         onShare(share) {
           if (share - last < 0.01) return
           last = share
@@ -221,7 +227,7 @@ export default function Editor({ file, title, scripts, animate, onSaved, onClose
         ),
     },
     animate && {
-      id: 'animations', name: 'Animations', icon: 'animations', on: look.scenes.length > 0, state: working ? 'Planning' : look.scenes.length ? STYLES[options.style].name : 'None',
+      id: 'animations', name: 'Animations', icon: 'animations', on: animated.length > 0, state: working ? 'Planning' : animated.length ? STYLES[options.style].name : 'None',
       panel: () => deaf || !captions.length
         ? <Deaf why={`Animations need the words of your video. ${deaf}`} onRetry={again} />
         // Near the end of a scene everything in it is drawn.
@@ -230,6 +236,24 @@ export default function Editor({ file, title, scripts, animate, onSaved, onClose
     {
       id: 'transitions', name: 'Transitions', icon: 'transitions', on: look.joints.length > 0, state: join === 'off' ? 'Off' : TRANSITIONS[join],
       panel: () => <Transitions join={join} onPick={setJoin} cuts={keep.length - 1} count={look.joints.length} />,
+    },
+    {
+      id: 'paper', name: 'Paper', icon: 'papers', on: paper.scenes.length > 0,
+      state: paper.state === 'loading' ? 'Loading' : paper.scenes.length ? `${paper.scenes.length} ${paper.scenes.length === 1 ? 'time' : 'times'}` : 'Off',
+      panel: () => (
+        <Paper
+          paper={paper} keep={keep} time={() => toEdited(player.current.currentTime, keep)}
+          // Near the end the page shows the title and the abstract together.
+          onShow={(time) => {
+            player.current.pause()
+            seek(player, keep, Math.min(time + 4.8, after - 1))
+          }}
+        />
+      ),
+    },
+    {
+      id: 'music', name: 'Music', icon: 'music', on: Boolean(music.mix), state: music.state === 'loading' ? 'Opening' : music.id === 'off' || music.state === 'failed' ? 'Off' : `${music.volume}%`,
+      panel: () => <Music music={music} />,
     },
   ].filter(Boolean)
   const open = phase === 'ready' && tools.find((t) => t.id === tool)
@@ -253,7 +277,7 @@ export default function Editor({ file, title, scripts, animate, onSaved, onClose
         </div>
         {phase === 'ready' && (
           <>
-            <Timeline video={player} keep={keep} frames={frames} marks={look.scenes} joints={look.joints} />
+            <Timeline video={player} keep={keep} frames={frames} marks={look.scenes} joints={look.joints} music={Boolean(music.mix)} />
             {open && (
               <section className="panel" key={`${open.id}${fixing}`} aria-label={open.name}>
                 <div className="row sp nowrap">

@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { Icon } from '../ui.jsx'
 import { toEdited } from './cuts.js'
 import { gainFor, level, LICENSE, openMusic, TRACKS } from './music.js'
+import { Tiles } from './panels.jsx'
 
 const VOLUME = 'terry:music-volume'
 const loadVolume = () => {
@@ -83,50 +85,41 @@ export function useMusic({ video, sound, keep }) {
   return { ...choice, volume, setVolume, pick, mix: gain ? { sound: choice.sound, gain } : null }
 }
 
+const Note = ({ name }) => <Icon name={name} />
+const LIST = [['off', 'No music', <Note key="n" name="close" />], ['own', 'Your own', <Note key="n" name="plus" />], ...TRACKS.map((t) => [t.id, t.name, <Note key="n" name="music" />])]
+
 export default function Music({ music }) {
   const { id, name, state, error, volume, setVolume, pick } = music
   const track = TRACKS.find((t) => t.id === id)
   const input = useRef()
   return (
     <>
-      <div className="chips" role="group" aria-label="Music">
-        <button aria-pressed={id === 'off'} onClick={() => pick('off')}>
-          No music
-        </button>
-        {TRACKS.map((t) => (
-          <button key={t.id} aria-pressed={t.id === id} onClick={() => pick(t.id)}>
-            {t.name}
-          </button>
-        ))}
-        <button aria-pressed={id === 'own'} onClick={() => input.current.click()}>
-          Your own music
-        </button>
-      </div>
+      {id !== 'off' && state !== 'failed' && (
+        <label>
+          <span className="row sp nowrap">
+            Music volume <span className="num soft">{volume ? `${volume}%` : 'Silent'}</span>
+          </span>
+          <input type="range" min="0" max="100" step="5" value={volume} style={{ '--v': volume / 100 }} aria-valuetext={volume ? `${volume} percent` : 'Silent'} onChange={(e) => setVolume(Number(e.target.value))} />
+          <span className="sm soft">Even at 100% the music stays quieter than your voice.</span>
+        </label>
+      )}
+      {state === 'loading' && <p role="status">Opening the music</p>}
+      {state === 'failed' && <p role="alert">{error}</p>}
+      <Tiles name="Music" className="three" value={id} onPick={(next) => (next === 'own' ? input.current.click() : pick(next))} list={LIST} />
       <input
-        ref={input} type="file" accept="audio/*,.mp3,.m4a,.wav" hidden
+        ref={input} type="file" accept="audio/*,.mp3,.m4a,.wav" hidden aria-label="Your own music"
         onChange={(e) => {
           const [file] = e.target.files
           if (file) pick('own', file)
           e.target.value = ''
         }}
       />
-      {state === 'loading' && <p role="status">Opening the music</p>}
-      {state === 'failed' && <p role="alert">{error}</p>}
-      {id !== 'off' && state !== 'failed' && (
-        <>
-          <label className="sm">
-            Music volume
-            <input type="range" min="0" max="100" step="5" value={volume} aria-valuetext={volume ? `${volume} percent` : 'Silent'} onChange={(e) => setVolume(Number(e.target.value))} />
-          </label>
-          <p className="sm">Play the video to hear both. The music always stays quieter than your voice.</p>
-        </>
-      )}
       {track && (
-        <p className="sm">
-          {track.name} by {track.artist}. Free to use anywhere, without credit: <a href={LICENSE} target="_blank" rel="noreferrer">license</a>, <a href={track.source} target="_blank" rel="noreferrer">source</a>.
+        <p className="sm soft">
+          {track.name} by {track.artist} is free to use on every platform, without credit. <a href={track.source} target="_blank" rel="noreferrer">Source</a>, <a href={LICENSE} target="_blank" rel="noreferrer">license</a>.
         </p>
       )}
-      {id === 'own' && state === 'ready' && <p className="sm">{name}. Only use music that you are allowed to post.</p>}
+      {id === 'own' && state === 'ready' && <p className="sm soft">{name}. Only use music that you are allowed to post.</p>}
     </>
   )
 }

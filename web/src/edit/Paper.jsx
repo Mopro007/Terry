@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import { get } from '../api.js'
+import { Icon } from '../ui.jsx'
 import { toEdited } from './cuts.js'
 import { mentions, openPage, paperScenes, shotAt } from './paper.js'
-
-const clock = (s) => `${Math.floor(Math.round(s) / 60)}:${String(Math.round(s) % 60).padStart(2, '0')}`
+import { clock } from './player.js'
 
 /** The page of the paper and the moments it shows. `script`: the id of the script this video reads, if Terry knows it. */
 export function usePaper({ captions, keep, script }) {
@@ -32,7 +32,7 @@ export function usePaper({ captions, keep, script }) {
 /** `time()`: where the preview is now, on the clock of the edited video. `onShow(time)`: go there. */
 export default function Paper({ paper, keep, time, onShow }) {
   const { state, error, page, shots, setShots, retry } = paper
-  if (state === 'none') return <p className="sm">Terry shows the paper when the video reads one of your scripts. This video matches none of them.</p>
+  if (state === 'none') return <p>Terry can show the paper when your video reads one of your scripts. This video matches none of them.</p>
   if (state === 'loading') {
     return (
       <>
@@ -45,11 +45,9 @@ export default function Paper({ paper, keep, time, onShow }) {
     return (
       <>
         <p role="alert">{error}</p>
-        <div>
-          <button className="sec" onClick={retry}>
-            Try again
-          </button>
-        </div>
+        <button className="sec wide" onClick={retry}>
+          Try again
+        </button>
       </>
     )
   }
@@ -57,25 +55,24 @@ export default function Paper({ paper, keep, time, onShow }) {
   const hide = (index) => setShots(shots.map((s, i) => (i === index ? { ...s, off: !s.off } : s)))
   return (
     <>
-      <p className="sm">
-        {list.length ? 'The paper appears here, with its title and abstract marked in yellow.' : 'You don’t mention the paper in this video. Go to a moment and add it there.'}
-        {!page.real && ' There is no free PDF of this paper, so Terry shows its title and abstract on a plain page.'}
-      </p>
-      {list.map(({ i, from, off }) => (
-        <div className="row sp nowrap scene" key={shots[i].at}>
-          <button className="txt" onClick={() => onShow(from)}>
-            At {clock(from)}
-          </button>
-          <button className="sec" aria-pressed={!off} aria-label={`${off ? 'Show' : 'Hide'} the paper at ${clock(from)}`} onClick={() => hide(i)}>
-            {off ? 'Show' : 'Hide'}
-          </button>
-        </div>
-      ))}
-      <div>
-        <button className="sec" onClick={() => setShots([...shots, shotAt(time(), keep)])}>
-          Add the paper here
-        </button>
-      </div>
+      <p>{list.length ? 'When you mention the paper, its page appears with the title and the abstract in yellow.' : 'Terry did not hear you mention the paper. Go to a moment in the video and add it there.'}</p>
+      {list.length > 0 && (
+        <ul className="plain scenes">
+          {list.map(({ i, at, from, off }) => (
+            <li key={at} className={off ? 'off' : ''}>
+              <button onClick={() => onShow(from)}>
+                <Icon name="play" />
+                <span>The paper at {clock(from)}</span>
+              </button>
+              <input type="checkbox" role="switch" className="switch" checked={!off} aria-label={`Show the paper at ${clock(from)}`} onChange={() => hide(i)} />
+            </li>
+          ))}
+        </ul>
+      )}
+      <button className="sec wide" onClick={() => setShots([...shots, shotAt(time(), keep)])}>
+        Add the paper here
+      </button>
+      {!page.real && <p className="sm soft">Terry found no free PDF of this paper, so it shows the title and the abstract on a plain page.</p>}
     </>
   )
 }
