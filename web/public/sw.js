@@ -1,6 +1,6 @@
 // Keeps the app itself on the phone, so the teleprompter opens without internet.
 // Your data never goes in this cache: the app keeps approved scripts itself and removes them when you sign out.
-const CACHE = 'terry-app-1'
+const CACHE = 'terry-app-2'
 
 /** The page, its scripts and styles, and the fonts that the styles name. */
 async function saveApp() {
@@ -12,7 +12,7 @@ async function saveApp() {
   await cache.addAll(files)
   for (const css of files.filter((f) => f.endsWith('.css'))) {
     const text = await (await cache.match(css)).text()
-    await cache.addAll([...text.matchAll(/\/assets\/[\w.-]+-latin-wght[\w.-]+/g)].map((m) => m[0]))
+    await cache.addAll([...text.matchAll(/\/assets\/[\w.-]+-latin-(?:wght|400|700)-normal[\w.-]+woff2/g)].map((m) => m[0]))
   }
 }
 

@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { patch, post, useData } from './api.js'
-import { AREAS, attempt, Band, Close, day, Dialog, Dot, Loading, Mark, PARTS, Parts, Problem, Rate, spike, STATUS, toast } from './ui.jsx'
+import { leave } from './motion.js'
+import { AREAS, attempt, Band, Close, day, Dialog, Dot, Loading, PARTS, Parts, Problem, Rate, spike, STATUS, Terry, toast, Typed } from './ui.jsx'
 
 const MAX_COMPARE = 3
 
@@ -59,7 +60,7 @@ export default function Papers({ version, onOpen, onSettings }) {
       <div className="wrap">
         <RunState loaded={Boolean(runs.data)} run={latest} onStart={start} />
         {error && <Problem error={error} onRetry={reload} />}
-        {!data && !error && <Loading />}
+        {!data && !error && <Loading>Opening your papers</Loading>}
         {data?.run && (
           <div className="filters">
             <div className="chips" role="group" aria-label="Part of the niche">
@@ -109,7 +110,7 @@ export default function Papers({ version, onOpen, onSettings }) {
                 </label>
               </div>
               <div className="row">
-                <button className="sec" onClick={() => onOpen(p.id)}>
+                <button className="pri" onClick={() => onOpen(p.id)}>
                   Open paper
                 </button>
                 {p.script === 'writing' && <span className="state">Script: being written</span>}
@@ -141,7 +142,7 @@ export default function Papers({ version, onOpen, onSettings }) {
         <SideBySide
           papers={selected.map((id) => all.find((p) => p.id === id)).filter(Boolean)}
           weights={data.weights}
-          onClose={() => setSide(false)}
+          onClose={() => leave(() => setSide(false))}
           onOpen={(id) => {
             setSide(false)
             onOpen(id)
@@ -169,10 +170,10 @@ function RunState({ loaded, run, onStart }) {
   if (run.status === 'running') {
     return (
       <div className="box run row nowrap" role="status">
-        <Mark />
+        <Terry busy />
         <div>
           <h3>Looking for new papers</h3>
-          <p className="soft">{run.progress}</p>
+          <p className="soft">{run.progress && <Typed text={run.progress} />}</p>
           {run.error && <p className="sm soft">Trying again: {run.error}</p>}
         </div>
       </div>
@@ -196,7 +197,7 @@ function RunState({ loaded, run, onStart }) {
   return null
 }
 
-/** The scores drawn as nerve spikes: the taller the spike, the higher the score. The colour is the part of the niche. */
+/** The scores drawn as nerve spikes: the taller the spike, the higher the score. How it is drawn shows the part of the niche. */
 function Trace({ papers, area, onOpen }) {
   const ref = useRef()
   const [{ width, height }, setSize] = useState({ width: 0, height: 0 })
@@ -241,7 +242,7 @@ function Trace({ papers, area, onOpen }) {
                 >
                   <title>{p.title}</title>
                   <rect x={left + step * i} y="0" width={step} height={height} />
-                  <path className="spike" d={spike(x, base, y(p.total), Math.min(step / 2, 56))} />
+                  <path className="spike" style={{ '--i': i }} d={spike(x, base, y(p.total), Math.min(step / 2, 56))} />
                   <text className="value" x={x} y={y(p.total) - 8}>
                     {p.total}
                   </text>

@@ -15,7 +15,7 @@ export default function Trends({ onSettings }) {
       <Band title={title} sub="Papers in your niche each week, before Terry picks the top ones" onSettings={onSettings} />
       <div className="wrap">
         {error && <Problem error={error} onRetry={reload} />}
-        {!data && !error && <Loading />}
+        {!data && !error && <Loading>Counting the papers</Loading>}
         {data && !enough && (
           <p className="box run">
             Trends need about four weekly runs. You have {data.runs} so far.
@@ -41,7 +41,7 @@ function Topic({ name, counts, change, max, enough, className, from }) {
   const bars = (
     <div className="cols" role="img" aria-label={`${name}, papers a week: ${counts.join(', ')}`}>
       {counts.map((n, i) => (
-        <i key={i} style={{ height: `${(n / max) * 100}%` }} title={`${n} papers`} />
+        <i key={i} style={{ '--i': i, height: `${(n / max) * 100}%` }} title={`${n} papers`} />
       ))}
     </div>
   )

@@ -10,7 +10,7 @@ Now turn your head a little to the left. Then a little to the right.
 
 Say one long word: neuroscience.
 
-Then press the red button to stop, and watch your video.`
+Then press the yellow button to stop, and watch your video.`
 
 /** A public page to find out if a phone records well. Nothing is uploaded. */
 export default function RecordTest() {
