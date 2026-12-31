@@ -21,6 +21,9 @@ services:
         generateValue: true
       - key: INTERNAL_SECRET
         generateValue: true
+      # Encrypts the AI keys that people save in the app. If it changes, they have to paste them again.
+      - key: KEYS_SECRET
+        generateValue: true
       - key: AI_URL
         fromService:
           type: web
@@ -42,6 +45,7 @@ services:
           type: web
           name: terry-web
           envVarKey: INTERNAL_SECRET
+      # These three are the owner's. Terry never uses them for anyone else.
       - key: ANTHROPIC_API_KEY
         sync: false
       - key: GEMINI_API_KEY

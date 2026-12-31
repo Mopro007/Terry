@@ -4,7 +4,7 @@ Terry's Python side. `terry_ai/server.py` is the service that Express calls. The
 
 ## Set up
 
-`npm run setup` in the top folder installs this part too. The keys come from the `.env` file in the top folder. Without a key, the service answers with samples from `sample_data.json`.
+`npm run setup` in the top folder installs this part too. The keys come from the `.env` file in the top folder. The app also sends people's own keys with each request (`keys.py`). The keys from `.env` work only for the owner. Without a key, the service answers with samples from `sample_data.json`.
 
 ## Use the command
 
@@ -35,7 +35,9 @@ Each run prints the brief, the script with its evidence, an AI review, captions 
 4. `checks.py` looks up each quote in the paper with plain code. ❌ marks a quote that is not there. A ✅ means the quote is real, not that it proves the claim, so read it too.
 5. Claude Opus 5.6 reviews the script in a separate call. With `--compare`, it reviews only the winner.
 
-The voice lives in `terry_ai/style/`: `voice.md` holds the rules, and every `example-*.md` file is an approved script that the model learns from. To teach Terry more, add another example file.
+The app asks for a style before each script. The suggestions are in `server/styles.js`, and people can also write their own structure. The chosen structure goes into the prompt, but never overrides the rules for facts.
+
+The voice lives in `terry_ai/style/`: `voice.md` holds the rules for every script, `structure.md` is the home style ("The honest take"), used when no other is chosen, and every `example-*.md` file is an approved script that the model learns from. To teach Terry more, add another example file.
 
 ## Test
 

@@ -1,8 +1,4 @@
-- Open with the single most surprising true fact in the paper. It must stop a professional from scrolling. Never exaggerate it.
-- Then tell one story that leads to the paper's idea. One story, not a list of findings.
-- Sound openly curious. The speaker may say "that really surprises me" and may ask the question the viewer is thinking.
 - Simplify with one concrete analogy, but keep the key information and context. Stay objective and accurate.
-- When it fits the paper, draw on the speaker's belief that the best engineered systems learn from nature, and that AI can learn from the brain.
 - Say honestly what is still early, small or uncertain about the work.
 - Write for the ear: short sentences, everyday words, numbers spelled out the way they are spoken.
 - Leave out names that are hard to pronounce. Say "one engineer" or "a team in Japan" instead. If a hard name matters, add it to `pronunciations`.

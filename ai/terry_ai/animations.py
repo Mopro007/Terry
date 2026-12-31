@@ -7,7 +7,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 from . import prompts, sample
-from .config import sample_mode
+from .keys import Keys
 from .papers import Paper, load
 from .providers import Usage, generate
 
@@ -71,15 +71,15 @@ def wanted(seconds: float) -> int:
     return max(1, min(12, round(seconds / 12)))
 
 
-def plan(saved: dict | None, model: str, words: list[dict]) -> tuple[dict, list[Usage]]:
+def plan(keys: Keys, saved: dict | None, model: str, words: list[dict]) -> tuple[dict, list[Usage]]:
     """`words`: [{text, start, end}] of the edited video. `saved`: the paper, if the video is about one."""
     spoken = " ".join(w["text"] for w in words)
-    if sample_mode():
+    if keys.sample:
         return {"scenes": clean(Plan.model_validate(sample.animations(len(words))), words, spoken)}, []
     paper = load(saved) if saved else None
     count = wanted(words[-1]["end"] - words[0]["start"])
     result, usage = generate(
-        "Plan animations", model, prompts.animation_system(count), prompts.animation_prompt(paper, words), Plan
+        keys, "Plan animations", model, prompts.animation_system(count), prompts.animation_prompt(paper, words), Plan
     )
     return {"scenes": clean(result, words, f"{source(paper)}\n{spoken}")}, [usage]
 

@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react'
-import { post, put, useData } from './api.js'
+import { del, post, put, useData } from './api.js'
 import { changeTheme, savedTheme, THEMES } from './theme.js'
-import { attempt, Close, Dialog, Edge, Loading, PARTS, Problem, toast } from './ui.jsx'
+import { attempt, Close, copy, Dialog, Edge, Loading, PARTS, Problem, Ring, toast } from './ui.jsx'
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 
-export default function Settings({ session, onClose, onSignOut }) {
+export default function Settings({ session, onClose, onKeys, onSignOut }) {
   const { data, error, reload, setData } = useData('/settings')
   const save = (change) =>
     attempt(async () => {
@@ -37,8 +37,17 @@ export default function Settings({ session, onClose, onSignOut }) {
           <Theme />
           {error && !data && <Problem error={error} onRetry={reload} />}
           {!data && !error && <Loading>Opening your settings</Loading>}
-          <Keys ai={session.ai} />
+          {data && (
+            <Keys
+              keys={data.keys}
+              onDone={(next) => {
+                setData(next)
+                onKeys()
+              }}
+            />
+          )}
           {data && <Form s={data} save={save} onRun={run} />}
+          {session.user.owner && <Invite />}
           <section>
             <h3>Your data</h3>
             <div className="row">
@@ -87,29 +96,112 @@ function Theme() {
   )
 }
 
-function Keys({ ai }) {
-  const local = ['localhost', '127.0.0.1'].includes(location.hostname)
-  const where = local ? 'the .env file in the terry folder, then restart Terry' : 'Render: open terry-ai, then Environment, paste it and save'
+const KEY_HELP = {
+  claude: ['Writes scripts and answers in the paper chat. Every use is billed to your Anthropic account.', 'https://platform.claude.com/settings/keys'],
+  gemini: ['Optional. Rates papers for free on its free tier, and can write scripts too.', 'https://aistudio.google.com/apikey'],
+}
+
+function Keys({ keys, onDone }) {
   return (
     <section>
-      <h3>AI keys</h3>
-      {ai.reachable ? (
-        <ul className="plain keys">
-          <li>
-            Claude <b>{ai.claude ? 'connected' : 'no key yet'}</b>
-          </li>
-          <li>
-            Gemini <b>{ai.gemini ? 'connected' : 'no key, optional'}</b>
-          </li>
-        </ul>
-      ) : (
-        <p>The AI service is still waking up, so Terry can’t see your keys yet.</p>
+      <h3>Your AI keys</h3>
+      <p>Terry uses your keys only for your papers, scripts and chats. They are stored encrypted, and the app never shows them again.</p>
+      {keys.map((k) => (
+        <Key key={k.provider} {...k} onDone={onDone} />
+      ))}
+    </section>
+  )
+}
+
+function Key({ provider, name, ending, shared, onDone }) {
+  const [text, setText] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [help, link] = KEY_HELP[provider]
+  const act = async (work, message) => {
+    setBusy(true)
+    await attempt(async () => {
+      onDone(await work())
+      setText('')
+      toast(message)
+    })
+    setBusy(false)
+  }
+  const save = (event) => {
+    event.preventDefault()
+    act(() => put(`/keys/${provider}`, { key: text }), `${name} key saved`)
+  }
+  return (
+    <form className="stack" onSubmit={save}>
+      <label className="field">
+        <span>
+          {name} <b>{ending ? `connected, ends in ${ending}` : shared ? 'connected on the server' : 'no key yet'}</b>
+        </span>
+        <input
+          type="password" autoComplete="off" spellCheck={false} value={text} disabled={busy}
+          placeholder={ending ? 'Paste a new key to replace it' : 'Paste your key'} onChange={(e) => setText(e.target.value)}
+        />
+        <span className="soft sm">
+          {help}{' '}
+          <a href={link} target="_blank" rel="noreferrer">
+            Get a key
+          </a>
+        </span>
+      </label>
+      {(text.trim() || ending) && (
+        <div className="row">
+          {text.trim() && (
+            <button className="pri" disabled={busy}>
+              {busy && <Ring />}
+              {busy ? 'Checking the key' : 'Save key'}
+            </button>
+          )}
+          {ending && (
+            <button type="button" className="sec" disabled={busy} onClick={() => act(() => del(`/keys/${provider}`), `${name} key removed`)}>
+              Remove
+            </button>
+          )}
+        </div>
       )}
-      {ai.reachable && !ai.claude && (
-        <p className="box">
-          Paste your Claude key as <code>ANTHROPIC_API_KEY</code> in {where}. {ai.sample && 'The sample papers then disappear and Terry starts with real ones.'}
-        </p>
+      {busy && <p className="soft sm" role="status">This can take a minute if Terry’s AI service was asleep.</p>}
+    </form>
+  )
+}
+
+/** Only the owner sees this. */
+function Invite() {
+  const { data, setData } = useData('/invite')
+  if (!data) return null
+  const link = data.code && `${location.origin}/?invite=${data.code}`
+  const change = (work) => attempt(async () => setData(await work()))
+  return (
+    <section>
+      <h3>Invite people</h3>
+      <p>
+        Everyone gets a separate account and pays for AI with their own key. {data.people === 1 ? 'One person has joined.' : data.people > 1 && `${data.people} people have joined.`}
+      </p>
+      {link && (
+        <label className="field">
+          Invite link
+          <input type="text" readOnly value={link} onFocus={(e) => e.target.select()} />
+          <span className="soft sm">Anyone with this link can create an account. Turning it off keeps the accounts that exist.</span>
+        </label>
       )}
+      <div className="row">
+        {link ? (
+          <>
+            <button className="pri" onClick={() => copy(link)}>
+              Copy link
+            </button>
+            <button className="sec" onClick={() => change(() => del('/invite'))}>
+              Turn off
+            </button>
+          </>
+        ) : (
+          <button className="sec" onClick={() => change(() => post('/invite'))}>
+            Create an invite link
+          </button>
+        )}
+      </div>
     </section>
   )
 }

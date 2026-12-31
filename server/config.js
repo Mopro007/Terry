@@ -21,6 +21,8 @@ export const config = {
   webUrl: env.RENDER_EXTERNAL_URL || `http://127.0.0.1:${Number(env.PORT || 3000)}`,
   secret: env.INTERNAL_SECRET || (production ? '' : 'local-development-only'),
   setupCode: env.SETUP_CODE || '',
+  // Encrypts people's AI keys. Without it, Terry runs but refuses to store keys.
+  keysSecret: env.KEYS_SECRET || (production ? '' : 'local-development-only'),
 }
 
 export function checkConfig() {

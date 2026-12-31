@@ -1,12 +1,14 @@
 """The service as Express sees it, in sample mode, plus the run loop and the source parsers."""
 
 import json
+from datetime import UTC, datetime
 
 import httpx2
 import pytest
 from fastapi.testclient import TestClient
 
 from terry_ai import agent, jobs, runner, sample, sources
+from terry_ai.keys import OWNER, Keys
 from terry_ai.papers import Paper
 from terry_ai.providers import ModelError, Usage
 from terry_ai.schemas import Briefs, NumberedBrief, Rating, Ratings
@@ -26,20 +28,52 @@ def test_secret_is_required():
     assert client.get("/health").status_code == 200
     assert client.get("/status").status_code == 401
     assert client.post("/script", json={}, headers={"Authorization": "Bearer wrong"}).status_code == 401
-    assert client.get("/status", headers=AUTH).json()["sample"] is True
+    assert client.get("/status", headers=AUTH).json() == {"claude": False, "gemini": False}
 
 
 @pytest.mark.parametrize("paper", sample.candidates(), ids=lambda p: p["arxivId"])
 def test_every_sample_script_passes_its_own_checks(paper):
-    reply = TestClient(app).post("/script", json={"paper": paper, "model": "claude-opus-5-6"}, headers=AUTH).json()
+    reply = (
+        TestClient(app)
+        .post("/script", json={"keys": {}, "paper": paper, "model": "claude-opus-5-6"}, headers=AUTH)
+        .json()
+    )
     draft = reply["result"]
     assert draft["claims"] and all(c["problem"] is None for c in draft["claims"]), draft["claims"]
     if "script" in sample.BY_ID[paper["arxivId"]]:
         assert 130 <= draft["words"] <= 180
 
 
+def test_the_chosen_structure_reaches_the_model(monkeypatch):
+    systems = []
+
+    def fake(keys, job, model, system, prompt, schema):
+        assert keys.get("claude") == "hers"
+        systems.append(system)
+        raise ModelError("stop here")
+
+    monkeypatch.setattr(
+        jobs, "load", lambda saved: Paper(id="1", title="T", authors=[], abstract="A", text="A", url="")
+    )
+    monkeypatch.setattr(jobs, "generate", fake)
+    body = {
+        "keys": {"claude": "hers"},
+        "paper": {},
+        "model": "claude-opus-5-6",
+        "structure": "- Begin with a joke",
+        "spoken": "s",
+        "instruction": "i",
+    }
+    client = TestClient(app)
+    for path in ("/script", "/rewrite"):
+        assert client.post(path, json=body, headers=AUTH).status_code == 502
+    assert len(systems) == 2 and all("- Begin with a joke" in s for s in systems)
+
+
 def test_chat_streams_lines():
     body = {
+        "keys": {},
+        "user": "u1",
         "paper": sample.candidates()[0],
         "model": "claude-opus-5-6",
         "messages": [{"role": "user", "content": "Why?"}],
@@ -49,7 +83,7 @@ def test_chat_streams_lines():
 
 
 def test_run_loop_reports_results_and_errors(monkeypatch):
-    tasks = [{"step": "fetch", "source": "arxiv"}, {"step": "nonsense"}, {"step": None}]
+    tasks = [{"step": "fetch", "source": "arxiv", "keys": {}}, {"step": "nonsense", "keys": {}}, {"step": None}]
     posted = []
 
     def express(request):
@@ -83,7 +117,7 @@ def test_ratings_are_matched_by_number_and_cleaned(monkeypatch):
     )
     monkeypatch.setattr(jobs, "generate", lambda *a: (result, Usage("j", "claude-haiku-5-5", 1, 1)))
     papers = [{"key": "a", "title": "A", "abstract": "x"}, {"key": "b", "title": "B", "abstract": "y"}]
-    ratings, _ = jobs.rate(papers, {})
+    ratings, _ = jobs.rate(OWNER, papers, {})
     assert ratings[0]["key"] == "a" and ratings[0]["relevance"] == 0
     assert ratings[1]["relevance"] == 100 and ratings[1]["tags"] == ["EEG"]
 
@@ -94,14 +128,14 @@ def test_cheap_model_falls_back(monkeypatch):
     monkeypatch.setattr(jobs.time, "sleep", lambda _: None)
     used = []
 
-    def fake(job, model, *_):
+    def fake(keys, job, model, *_):
         used.append(model)
         if model.startswith("gemini"):
             raise ModelError("limit", rate_limited=True)
         return Briefs(papers=[NumberedBrief(number=1, brief="b")]), Usage(job, model, 1, 1)
 
     monkeypatch.setattr(jobs, "generate", fake)
-    briefs, _ = jobs.briefs([{"key": "a", "title": "A", "abstract": "x"}], {})
+    briefs, _ = jobs.briefs(OWNER, [{"key": "a", "title": "A", "abstract": "x"}], {})
     assert briefs == [{"key": "a", "brief": "b"}]
     assert used == ["gemini-3.5-flash-lite"] * 3 + ["claude-haiku-5-5"]
 
@@ -157,7 +191,7 @@ def test_a_failing_source_never_shows_its_key(monkeypatch):
     monkeypatch.setenv("GEMINI_API_KEY", "x")
     monkeypatch.setenv("OPENALEX_API_KEY", "secret-key")
     monkeypatch.setattr(sources, "new_client", lambda: client_for({"hn.algolia": {"hits": []}, "openalex": 500}))
-    result = jobs.signals([{"key": "a", "arxivId": "2401.01234"}])
+    result = jobs.signals(OWNER, [{"key": "a", "arxivId": "2401.01234"}])
     assert result["signals"][0]["hackerNews"] == 0
     assert "500" in result["errors"][0] and "secret-key" not in result["errors"][0]
 
@@ -165,10 +199,10 @@ def test_a_failing_source_never_shows_its_key(monkeypatch):
 def test_agent_tools(paper):
     express = client_for({"/internal/library": [{"id": "1", "title": "T"}]})
     express.base_url = "http://web"
-    assert '"T"' in agent.run_tool("search_library", {"query": "eeg"}, express)[0]
-    assert agent.run_tool("get_paper", {"wrong": 1}, express)[0].startswith("Error")
-    assert agent.run_tool("delete_all", {}, express)[0].startswith("Error")
-    _, event = agent.run_tool("propose_script_edit", {"hook": "h", "body": "b", "reason": "r"}, express)
+    assert '"T"' in agent.run_tool("search_library", {"query": "eeg"}, express, "u1")[0]
+    assert agent.run_tool("get_paper", {"wrong": 1}, express, "u1")[0].startswith("Error")
+    assert agent.run_tool("delete_all", {}, express, "u1")[0].startswith("Error")
+    _, event = agent.run_tool("propose_script_edit", {"hook": "h", "body": "b", "reason": "r"}, express, "u1")
     assert event == {"type": "proposal", "hook": "h", "body": "b", "reason": "r"}
 
 
@@ -189,3 +223,42 @@ def test_huggingface_reads_every_page():
 
     client = httpx2.Client(transport=httpx2.MockTransport(answer))
     assert len(sources.huggingface(client, 1, sources.KEYWORDS)) == 103
+
+
+def test_a_request_must_say_whose_keys_pay():
+    client = TestClient(app)
+    body = {"paper": sample.candidates()[0], "model": "claude-opus-5-6"}
+    assert client.post("/script", json=body, headers=AUTH).status_code == 422
+    with pytest.raises(KeyError):
+        runner.do_step("rate", {"papers": []})
+
+
+def test_the_owners_keys_stay_with_the_owner(monkeypatch):
+    for name in ("ANTHROPIC_API_KEY", "GEMINI_API_KEY", "OPENALEX_API_KEY"):
+        monkeypatch.setenv(name, "owner")
+    assert Keys().sample and not OWNER.sample
+    assert [Keys(claude="x").get(n) for n in ("claude", "gemini", "openalex")] == ["x", "", ""]
+
+
+def test_the_chat_searches_only_the_papers_of_its_user():
+    asked = []
+
+    def library(request):
+        asked.append(request.url.params["user"])
+        return httpx2.Response(200, json=[])
+
+    express = httpx2.Client(base_url="http://web", transport=httpx2.MockTransport(library))
+    agent.run_tool("search_library", {"query": "eeg", "user": "someone else"}, express, "u1")
+    agent.run_tool("get_paper", {"paper_id": "p&user=u2"}, express, "u1")
+    assert asked == ["u1", "u1"]
+
+
+def test_huggingface_asks_for_each_day():
+    asked = []
+
+    def answer(request):
+        asked.append(request.url.params["date"])
+        return httpx2.Response(200, json=[])
+
+    sources.huggingface(httpx2.Client(transport=httpx2.MockTransport(answer)), 8, sources.KEYWORDS)
+    assert len(set(asked)) == 8 and max(asked) == f"{datetime.now(UTC):%Y-%m-%d}"

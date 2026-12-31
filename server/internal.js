@@ -2,7 +2,7 @@
 import express from 'express'
 import mongoose from 'mongoose'
 import { requireSecret } from './auth.js'
-import { Score, User } from './db.js'
+import { Score } from './db.js'
 import { HttpError } from './errors.js'
 import { nextStep, saveStep } from './runs.js'
 
@@ -24,15 +24,16 @@ internal.post('/runs/:id/steps/:step', async (req, res) => {
 
 /** The chat's view of the saved papers. */
 internal.get('/library', async (req, res) => {
-  const user = await User.findOne().lean() // version 1 has one user
+  if (!isId(req.query.user)) throw new HttpError(400, 'Say whose papers to search.')
+  const userId = req.query.user
   const view = (s) => ({ id: s.paper._id, title: s.paper.title, brief: s.brief, tags: s.tags, relevance: s.relevance, appeal: s.appeal })
   if (req.query.id) {
-    const score = isId(req.query.id) && (await Score.findOne({ userId: user._id, paper: req.query.id }).populate('paper').lean())
+    const score = isId(req.query.id) && (await Score.findOne({ userId, paper: req.query.id }).populate('paper').lean())
     if (!score) return res.json({ error: 'No saved paper has this id.' })
     return res.json({ ...view(score), abstract: score.paper.abstract, url: score.paper.url, authors: score.paper.authors })
   }
   const words = String(req.query.q || '').toLowerCase().split(/\W+/).filter((w) => w.length > 2).slice(0, 8)
-  const all = await Score.find({ userId: user._id, relevance: { $gte: 50 } }).sort({ createdAt: -1 }).limit(2000).populate('paper', 'title abstract').lean()
+  const all = await Score.find({ userId, relevance: { $gte: 50 } }).sort({ createdAt: -1 }).limit(2000).populate('paper', 'title abstract').lean()
   const matches = all
     .map((s) => {
       const [title, rest] = [s.paper.title.toLowerCase(), `${s.paper.abstract} ${s.tags.join(' ')}`.toLowerCase()]

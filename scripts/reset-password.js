@@ -1,12 +1,13 @@
-/** npm run reset-password: choose a new password and sign out every device. */
+/** npm run reset-password -- person@example.com (without an email: the owner): choose a new password and sign out every device. */
 import readline from 'node:readline/promises'
 import { hashPassword, validPassword } from '../server/auth.js'
 import { connect, disconnect, Session, User } from '../server/db.js'
 
 await connect()
 try {
-  const user = await User.findOne()
-  if (!user) throw new Error('Terry has no account yet. Open the app to create one.')
+  const email = process.argv[2]?.trim().toLowerCase()
+  const user = await User.findOne(email ? { email } : { owner: true })
+  if (!user) throw new Error(email ? `There is no account for ${email}.` : 'Terry has no account yet. Open the app to create one.')
   const input = readline.createInterface({ input: process.stdin, output: process.stdout })
   const password = validPassword((await input.question(`New password for ${user.email}: `)).trim())
   input.close()

@@ -15,46 +15,17 @@ export function split(text) {
   return { hook: hook.trim(), body: rest.join('\n\n').trim() }
 }
 
-export function WriteBox({ settings, script, busy, onWrite }) {
-  const [model, setModel] = useState(settings.scriptModel)
-  const other = settings.models.find((m) => m.id !== model && m.provider !== settings.models.find((x) => x.id === model).provider)
-  const [second, setSecond] = useState(null)
-  const rival = second && second !== model ? second : other.id
-  const list = (skip) =>
-    settings.models
-      .filter((m) => m.id !== skip)
-      .map((m) => (
-        <option key={m.id} value={m.id}>
-          {m.name}, {m.about}
-        </option>
-      ))
-  return (
-    <div className="stack box">
-      <h3>{script?.hook ? 'Write a new version' : 'Turn this into a script'}</h3>
-      <label className="field">
-        Model
-        <select value={model} onChange={(e) => setModel(e.target.value)}>
-          {list()}
-        </select>
-      </label>
-      <div className="row">
-        <button className="pri" disabled={busy} onClick={() => onWrite([model])}>
-          Write script
-        </button>
-        <button className="sec" disabled={busy} onClick={() => onWrite([model, rival])}>
-          Compare two models
-        </button>
-      </div>
-      <details>
-        <summary>Compare with</summary>
-        <select aria-label="Compare with" value={rival} onChange={(e) => setSecond(e.target.value)}>
-          {list(model)}
-        </select>
-        <p className="sm soft">You read both drafts without knowing who wrote which.</p>
-      </details>
+export const WriteBox = ({ script, busy, onStart }) => (
+  <div className="stack box">
+    <h3>{script?.hook ? 'Write a new version' : 'Turn this into a script'}</h3>
+    <p className="soft">You choose the style first, or describe your own.</p>
+    <div>
+      <button className="pri" disabled={busy} onClick={onStart}>
+        {script?.hook ? 'Choose a style' : 'Write script'}
+      </button>
     </div>
-  )
-}
+  </div>
+)
 
 export default function Script({ script, onChange, onRecord }) {
   const working = script.job && !script.job.error
@@ -118,10 +89,10 @@ function Pick({ script, onChange }) {
 export const claimCount = (n) => `${n} ${n === 1 ? 'claim' : 'claims'}`
 export const openClaims = (script) => script.claims.filter((c) => c.problem || c.edited).length
 
-export const author = ({ sample, model, fullText }) =>
+export const author = ({ sample, model, style, fullText }) =>
   sample
     ? 'Sample script, because no AI key is set.'
-    : `Written by ${model}${fullText === false ? ' from the abstract only, because the full paper is not available' : ''}.`
+    : `Written by ${model}${style ? ` in the style “${style}”` : ''}${fullText === false ? ' from the abstract only, because the full paper is not available' : ''}.`
 
 function useAutosave(script, onChange) {
   const server = spoken(script)

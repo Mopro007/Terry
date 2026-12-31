@@ -3,15 +3,16 @@
 import hmac
 import json
 import logging
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.responses import JSONResponse, StreamingResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, SecretStr
 
 from . import agent, animations, jobs, runner
-from .config import LOCAL_WEB, sample_mode, shared_secret
-from .providers import ModelError, Usage, has_claude_key, has_gemini_key
+from .config import LOCAL_WEB, shared_secret
+from .keys import OWNER, Keys
+from .providers import ModelError, Usage, check_key
 
 logging.basicConfig(level=logging.INFO)
 logging.getLogger("httpx2").setLevel(logging.WARNING)  # its request lines include API keys in URLs
@@ -32,10 +33,22 @@ class RunBody(BaseModel):
     web_url: str = LOCAL_WEB  # where Express answers; it sends its own address
 
 
-class ScriptBody(BaseModel):
+class AiBody(BaseModel):
+    """Every request that can cost money says whose keys pay for it."""
+
+    keys: Keys
+
+
+class CheckKeyBody(BaseModel):
+    provider: Literal["claude", "gemini"]
+    key: SecretStr
+
+
+class ScriptBody(AiBody):
     paper: dict
     model: str
     examples: list[str] = []
+    structure: str = ""
 
 
 class RewriteBody(ScriptBody):
@@ -43,7 +56,7 @@ class RewriteBody(ScriptBody):
     instruction: str
 
 
-class ReviewBody(BaseModel):
+class ReviewBody(AiBody):
     paper: dict
     model: str
     script: dict
@@ -55,13 +68,14 @@ class Word(BaseModel):
     end: float
 
 
-class AnimationsBody(BaseModel):
+class AnimationsBody(AiBody):
     paper: dict | None = None
     model: str
     words: list[Word]
 
 
-class ChatBody(BaseModel):
+class ChatBody(AiBody):
+    user: str  # whose saved papers the chat may search
     paper: dict
     model: str
     messages: list[dict]
@@ -86,7 +100,8 @@ def health() -> dict:
 
 @app.get("/status", dependencies=[Guard])
 def status() -> dict:
-    return {"sample": sample_mode(), "claude": has_claude_key(), "gemini": has_gemini_key()}
+    """Which keys the environment holds. They belong to the owner."""
+    return {"claude": bool(OWNER.get("claude")), "gemini": bool(OWNER.get("gemini"))}
 
 
 @app.post("/run", dependencies=[Guard])
@@ -94,28 +109,36 @@ def run(body: RunBody) -> dict:
     return {"started": runner.start(body.run_id, body.web_url)}
 
 
+@app.post("/check-key", dependencies=[Guard])
+def test_key(body: CheckKeyBody) -> dict:
+    check_key(body.provider, body.key.get_secret_value())
+    return {"result": {"ok": True}}
+
+
 @app.post("/script", dependencies=[Guard])
 def script(body: ScriptBody) -> dict:
-    return answer(jobs.write_script(body.paper, body.model, body.examples))
+    return answer(jobs.write_script(body.keys, body.paper, body.model, body.examples, body.structure))
 
 
 @app.post("/rewrite", dependencies=[Guard])
 def rewrite(body: RewriteBody) -> dict:
-    return answer(jobs.rewrite(body.paper, body.model, body.examples, body.spoken, body.instruction))
+    return answer(
+        jobs.rewrite(body.keys, body.paper, body.model, body.examples, body.spoken, body.instruction, body.structure)
+    )
 
 
 @app.post("/review", dependencies=[Guard])
 def review(body: ReviewBody) -> dict:
-    return answer(jobs.review(body.paper, body.model, body.script))
+    return answer(jobs.review(body.keys, body.paper, body.model, body.script))
 
 
 @app.post("/animations", dependencies=[Guard])
 def plan_animations(body: AnimationsBody) -> dict:
-    return answer(animations.plan(body.paper, body.model, [w.model_dump() for w in body.words]))
+    return answer(animations.plan(body.keys, body.paper, body.model, [w.model_dump() for w in body.words]))
 
 
 @app.post("/chat", dependencies=[Guard])
 def chat(body: ChatBody) -> StreamingResponse:
-    events = agent.chat(body.paper, body.messages, body.script, body.model, body.web_url)
+    events = agent.chat(body.keys, body.user, body.paper, body.messages, body.script, body.model, body.web_url)
     lines = (json.dumps(event, ensure_ascii=False) + "\n" for event in events)
     return StreamingResponse(lines, media_type="application/x-ndjson")

@@ -7,8 +7,9 @@ from typing import get_args
 import pytest
 from fastapi.testclient import TestClient
 
-from terry_ai import animations, jobs, prompts
+from terry_ai import animations, prompts
 from terry_ai.animations import Icon, Plan, clean, numbers_in
+from terry_ai.keys import OWNER
 from terry_ai.providers import Usage
 from terry_ai.server import app
 
@@ -79,7 +80,7 @@ def test_an_invented_number_is_reported():
 
 
 def test_the_plan_uses_the_paper_and_the_words(monkeypatch):
-    monkeypatch.setenv("ANTHROPIC_API_KEY", "x")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "x")  # the owner's key
     monkeypatch.setattr(
         animations,
         "load",
@@ -87,12 +88,12 @@ def test_the_plan_uses_the_paper_and_the_words(monkeypatch):
     )
     seen = []
 
-    def generate(job, model, system, prompt, schema):
+    def generate(keys, job, model, system, prompt, schema):
         seen.append(prompt)
         return Plan.model_validate({"scenes": [scene(0, 8, item(value=700))]}), Usage(job, model, 1, 1)
 
     monkeypatch.setattr(animations, "generate", generate)
-    result, usages = animations.plan({"title": "Spikes"}, "claude-sonnet-5-6", WORDS)
+    result, usages = animations.plan(OWNER, {"title": "Spikes"}, "claude-sonnet-5-6", WORDS)
     assert "Title: Spikes" in seen[0] and "5:twenty" in seen[0] and seen[0].count("</paper>") == 1
     assert result["scenes"][0]["check"] == [] and usages[0].job == "Plan animations"
     assert "There is no paper" in prompts.animation_prompt(None, WORDS)
@@ -104,8 +105,7 @@ def test_the_app_knows_every_icon():
 
 
 def test_sample_mode_plans_without_a_key(monkeypatch):
-    for name in ("ANTHROPIC_API_KEY", "GEMINI_API_KEY"):
-        monkeypatch.delenv(name, raising=False)
-    reply = TestClient(app).post("/animations", json={"model": "claude-sonnet-5-6", "words": WORDS * 3}, headers=AUTH)
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "x")  # the owner's key must not pay for somebody else
+    body = {"keys": {}, "model": "claude-sonnet-5-6", "words": WORDS * 3}
+    reply = TestClient(app).post("/animations", json=body, headers=AUTH)
     assert reply.status_code == 200 and reply.json()["result"]["scenes"]
-    assert jobs.sample_mode()

@@ -169,19 +169,19 @@ describe('weekly run', () => {
     await t.agent.put('/api/settings').send({ monthlyLimit: 10 }).expect(200)
   })
 
-  it('removes samples when a key arrives, and nothing else', async () => {
-    t.ai.status = { sample: true, claude: false, gemini: false }
-    await run(answers({ arxiv: [paper(1)] }))
-    await t.db.Run.updateMany({}, { sample: true })
-    await t.db.Score.updateMany({}, { sample: true })
-    await t.db.Paper.updateMany({}, { sample: true })
+  it('shows samples until a key arrives, then removes them and nothing else', async () => {
+    t.ai.status = { claude: false, gemini: false }
+    await runs.checkAi()
+    const first = await runs.startRun((await user())._id, 'first')
+    await until(async () => (await t.db.Run.findById(first._id)).sample === true)
+    await work(first._id, answers({ arxiv: [paper(1)] }))
     expect(await runs.checkAi()).toBe(false)
-    t.ai.status = { sample: false, claude: true, gemini: false }
-    await run(answers({ arxiv: [paper(2)] }))
+    await t.agent.post('/api/runs').expect(400)
+    t.ai.status = { claude: true, gemini: false }
     expect(await runs.checkAi()).toBe(true)
-    expect(await t.db.Paper.distinct('title')).toEqual(['Paper 2'])
+    expect(await t.db.Score.countDocuments()).toBe(0)
     expect(await t.db.Run.countDocuments({ trigger: 'first', status: 'running' })).toBe(1)
-    expect((await t.agent.get('/api/papers')).body.papers).toHaveLength(1)
+    expect(await runs.checkAi()).toBe(false)
   })
 })
 
@@ -258,8 +258,40 @@ describe('scripts', () => {
     expect(t.ai.calls.filter((c) => c.url === '/script').map((c) => c.body.examples.length)).toEqual([0, 1])
   })
 
+  it('writes and rewrites in the chosen style, and remembers it', async () => {
+    const sent = (url) => t.ai.calls.filter((c) => c.url === url).map((c) => c.body.structure)
+    const write = (style) => t.agent.post(`/api/papers/${id}/scripts`).send({ models: ['claude-opus-5-6'], style })
+    await write({ id: 'nope' }).expect(400)
+    await write({ id: 'own', structure: ' ' }).expect(400)
+    await write({ id: 'own', structure: 'x'.repeat(2001) }).expect(400)
+    expect((await state()).script).toBe(null)
+
+    await write({ id: 'own', structure: 'Begin with a joke' }).expect(202)
+    const script = await idle()
+    expect(script.style).toBe('Your own structure')
+    await t.agent.post(`/api/scripts/${script.id}/rewrite`).send({ instruction: 'Shorter' }).expect(202)
+    expect((await idle()).style).toBe('Your own structure')
+    expect(sent('/rewrite')).toEqual(['Begin with a joke'])
+
+    await write({ id: 'myth' }).expect(202)
+    expect((await idle()).style).toBe('Myth and fact')
+    await write(undefined).expect(202) // an app that is still open from before this change
+    expect((await idle()).style).toBe('The honest take')
+    expect(sent('/script')).toEqual(['Begin with a joke', expect.stringContaining('assumption that the paper itself questions'), ''])
+    const { scriptStyle, ownStructure, styles } = (await t.agent.get('/api/settings')).body
+    expect({ scriptStyle, ownStructure, count: styles.length }).toEqual({ scriptStyle: 'honest', ownStructure: 'Begin with a joke', count: 6 })
+  })
+
+  it('offers the home style to an account from before styles existed', async () => {
+    await t.db.Settings.collection.updateMany({}, { $unset: { scriptStyle: '', ownStructure: '' } })
+    expect((await t.agent.get('/api/settings')).body).toMatchObject({ scriptStyle: 'honest', ownStructure: '' })
+    await t.agent.post(`/api/papers/${id}/scripts`).send({ models: ['claude-opus-5-6'], style: { id: 'story' } }).expect(202)
+    await idle()
+    expect((await t.agent.get('/api/settings')).body).toMatchObject({ scriptStyle: 'story', ownStructure: '' })
+  })
+
   it('refuses a model without a key', async () => {
-    t.ai.status = { sample: false, claude: true, gemini: false }
+    t.ai.status = { claude: true, gemini: false }
     await (await import('../ai.js')).readStatus()
     const { body } = await t.agent.post(`/api/papers/${id}/scripts`).send({ models: ['gemini-4-hydrogen'] }).expect(400)
     expect(body.error).toMatch(/needs a Gemini API key/)
@@ -333,10 +365,12 @@ describe('the rest', () => {
     await t.agent.patch(`/api/papers/${first.id}`).send({ dismissed: true }).expect(200)
     expect((await t.agent.get('/api/papers')).body.papers).toHaveLength(1)
     await t.agent.get('/api/papers/nonsense').expect(404)
-    const { body } = await t.internal('get', '/library?q=paper')
+    const mine = `/library?user=${(await user())._id}`
+    const { body } = await t.internal('get', `${mine}&q=paper`)
     expect(body).toHaveLength(2)
-    expect((await t.internal('get', `/library?id=${body[0].id}`)).body.abstract).toMatch(/First/)
-    expect((await t.internal('get', '/library?id=made-up')).body.error).toBeTruthy()
+    expect((await t.internal('get', `${mine}&id=${body[0].id}`)).body.abstract).toMatch(/First/)
+    expect((await t.internal('get', `${mine}&id=made-up`)).body.error).toBeTruthy()
+    await t.internal('get', '/library?q=paper').expect(400)
   })
   it('checks settings', async () => {
     await t.agent.put('/api/settings').send({ runTime: '03:00' }).expect(400)

@@ -66,7 +66,7 @@ class Captions(BaseModel):
 
 
 class Script(BaseModel):
-    hook: str = Field(description="The opening: the surprising fact, one to three short sentences")
+    hook: str = Field(description="The opening, one to three short sentences")
     body: str = Field(description="The rest of the spoken text, in short paragraphs")
     claims: list[Claim]
     pronunciations: list[Pronunciation]

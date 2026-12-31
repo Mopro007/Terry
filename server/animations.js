@@ -21,12 +21,22 @@ function checkWords(list) {
   return list.map(({ text, start, end }) => ({ text, start, end }))
 }
 
-async function plan(userId, words, scriptId) {
-  const script = scriptId && (await Script.findOne({ _id: scriptId, userId }, 'paper').lean())
+/** Only a sample script gets sample scenes. In a real video they would show something nobody said. */
+async function whoPays(userId, isSample) {
+  let has = await ai.access(userId)
+  if (!has.known) {
+    await ai.readStatus()
+    has = await ai.access(userId)
+  }
+  if (has.sample && !isSample) throw new HttpError(400, ai.NO_KEY)
+  return has
+}
+
+async function plan(userId, words, script) {
+  const has = await whoPays(userId, script?.sample)
   const paper = script && (await Paper.findById(script.paper).lean())
-  const status = ai.lastStatus().reachable ? ai.lastStatus() : await ai.readStatus()
-  const { scenes } = await ai.ask(userId, '/animations', { paper: paper ? forPython(paper) : null, model: pickModel(status), words })
-  return { scenes, sample: Boolean(status.sample), paper: paper?.title ?? null }
+  const { scenes } = await ai.ask(userId, '/animations', { paper: paper ? forPython(paper) : null, model: pickModel(has), words })
+  return { scenes, sample: has.sample, paper: paper?.title ?? null }
 }
 
 export async function start(userId, { words, script: scriptId }) {
@@ -34,10 +44,11 @@ export async function start(userId, { words, script: scriptId }) {
   for (const [id, job] of jobs) if (Date.now() - job.at > KEEP) jobs.delete(id)
   if ([...jobs.values()].some((j) => j.userId === String(userId) && j.state === 'working')) throw new HttpError(409, 'Terry is already planning animations.')
   await ai.checkLimit(userId)
+  const script = scriptId && (await Script.findOne({ _id: scriptId, userId }, 'paper sample').lean())
   const job = { userId: String(userId), state: 'working', at: Date.now() }
   const id = randomUUID()
   jobs.set(id, job)
-  plan(userId, spoken, scriptId).then(
+  plan(userId, spoken, script).then(
     (result) => Object.assign(job, { state: 'done', ...result }),
     (error) => {
       if (!(error instanceof HttpError)) console.error(error)

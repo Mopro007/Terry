@@ -42,7 +42,11 @@ Return one entry per paper, with its number.
 {UNTRUSTED}"""
 
 
-def script_system(more_examples: list[str] | None = None) -> str:
+def script_system(more_examples: list[str] | None = None, structure: str = "") -> str:
+    """`structure` is the style chosen for this script. Without one, Terry uses its home structure."""
+    structure = structure.strip() or (STYLE / "structure.md").read_text(encoding="utf-8").strip()
+    # The person writes this text, so it must not be able to close its own tag by accident.
+    structure = structure.replace("</structure", "< /structure")
     voice = (STYLE / "voice.md").read_text(encoding="utf-8")
     approved = [
         path.read_text(encoding="utf-8")
@@ -56,15 +60,23 @@ def script_system(more_examples: list[str] | None = None) -> str:
 {voice.strip()}
 </voice>
 
-These scripts are approved by the speaker. Learn the rhythm, structure and tone from them. Never reuse their facts, story or sentences.
+The speaker chose this style and structure for the script. Follow it closely: its order, its parts and its tone. Where it differs from the voice above, the structure wins. It never overrides the rules for the facts below.
+<structure>
+{structure}
+</structure>
+
+These scripts are approved by the speaker. Learn the rhythm and wording from them, but take the structure only from <structure>, even when the examples are built differently. Never reuse their facts, story or sentences.
 {examples}
 
 Rules for the facts:
 - Every factual statement comes from the paper. Do not add numbers, names or history from memory. If you use a widely known idea as an analogy, keep it free of figures.
 - List every sentence that states a fact in `claims`. Copy the sentence exactly from your script. Give one continuous quote of at least five words, copied word for word from the paper. Code checks both, and rejects paraphrases and quotes with gaps.
-- The hook is a claim like any other.
+- The hook is a claim like any other when it states a fact.
+- If a part of the structure asks for something the paper does not contain, leave that part out instead of inventing it.
 
-Length: 140 to 165 spoken words for hook and body together.
+Length: 140 to 165 spoken words for hook and body together, unless the structure asks for another length.
+
+Return only spoken words in the hook and body. Do not write the names of the parts, such as "Hook:" or "Step 1", unless the structure wants them said aloud.
 
 Captions: Instagram is short and friendly, the YouTube title is under 100 characters, and LinkedIn is two or three short professional paragraphs. Give three to six hashtags per platform, each starting with #. Captions follow the same rules for facts.
 
