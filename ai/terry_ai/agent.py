@@ -9,15 +9,34 @@ from collections.abc import Iterator
 
 import anthropic
 import httpx2
+import openai
+from google.genai import errors as genai_errors
+from google.genai import types as genai_types
 from pydantic import BaseModel, ValidationError
 
 from . import prompts, sample
 from .config import shared_secret
 from .keys import Keys
 from .papers import load
-from .providers import MAX_OUTPUT_TOKENS, ModelError, Usage, claude_client, claude_error, claude_options
+from .providers import (
+    MAX_OUTPUT_TOKENS,
+    ModelError,
+    Usage,
+    claude_client,
+    claude_error,
+    claude_options,
+    gemini_client,
+    gemini_error,
+    gemini_usage,
+    openai_client,
+    openai_error,
+    openai_problem,
+    openai_schema,
+    openai_usage,
+)
 
 MAX_TOOL_ROUNDS = 6
+TOO_MANY_ROUNDS = "Stopped after six tool rounds. Please ask a narrower question."
 
 
 class SearchLibrary(BaseModel):
@@ -92,14 +111,15 @@ def chat(
         yield {"type": "text", "text": sample.chat_answer(saved, history[-1]["content"])}
         return
     try:
-        if not model.startswith("claude-"):
-            raise ModelError("The paper chat works with Claude models only. Choose one in Settings.")
-        yield from _loop(keys, user, saved, history, script, model, web_url)
+        loops = {"claude": _claude_loop, "gemini": _gemini_loop, "gpt": _openai_loop}
+        if not (loop := loops.get(model.split("-")[0])):
+            raise ModelError(f"The paper chat does not know the model '{model}'. Choose one in Settings.")
+        yield from loop(keys, user, saved, history, script, model, web_url)
     except ModelError as error:
         yield {"type": "error", "message": str(error)}
 
 
-def _loop(
+def _claude_loop(
     keys: Keys, user: str, saved: dict, history: list[dict], script: str | None, model: str, web_url: str
 ) -> Iterator[dict]:
     client = claude_client(keys)
@@ -144,7 +164,7 @@ def _loop(
             if reply.stop_reason != "tool_use":
                 raise ModelError(f"The answer stopped early ({reply.stop_reason}). Please ask again.")
             if round_number == MAX_TOOL_ROUNDS:
-                raise ModelError("Stopped after six tool rounds. Please ask a narrower question.")
+                raise ModelError(TOO_MANY_ROUNDS)
 
             messages.append({"role": "assistant", "content": reply.content})
             results = []
@@ -164,3 +184,136 @@ def _loop(
                     }
                 )
             messages.append({"role": "user", "content": results})
+
+
+def _gemini_loop(
+    keys: Keys, user: str, saved: dict, history: list[dict], script: str | None, model: str, web_url: str
+) -> Iterator[dict]:
+    """The same loop in Gemini's format."""
+    declarations = [
+        genai_types.FunctionDeclaration(
+            name=tool["name"], description=tool["description"], parameters_json_schema=tool["input_schema"]
+        )
+        for tool in tool_definitions(bool(script))
+    ]
+    config = genai_types.GenerateContentConfig(
+        system_instruction=[block["text"] for block in prompts.chat_system(load(saved), script)],
+        max_output_tokens=MAX_OUTPUT_TOKENS,
+        tools=[genai_types.Tool(function_declarations=declarations)],
+        automatic_function_calling=genai_types.AutomaticFunctionCallingConfig(disable=True),
+    )
+    roles = {"user": "user", "assistant": "model"}
+    contents = [
+        genai_types.Content(role=roles[m["role"]], parts=[genai_types.Part(text=m["content"])]) for m in history
+    ]
+    headers = {"Authorization": f"Bearer {shared_secret()}"}
+    with gemini_client(keys) as client, httpx2.Client(base_url=web_url, headers=headers, timeout=30) as express:
+        for round_number in range(MAX_TOOL_ROUNDS + 1):
+            parts: list[genai_types.Part] = []
+            reason = meta = None
+            try:
+                for chunk in client.models.generate_content_stream(model=model, contents=contents, config=config):
+                    meta = chunk.usage_metadata or meta
+                    if not chunk.candidates:
+                        continue
+                    reason = chunk.candidates[0].finish_reason or reason
+                    content = chunk.candidates[0].content
+                    for part in (content and content.parts) or []:
+                        # Every part goes back as it came: Gemini refuses tool calls without their signatures.
+                        parts.append(part)
+                        if part.text and not part.thought:
+                            yield {"type": "text", "text": part.text}
+            except (genai_errors.APIError, httpx2.HTTPError) as error:
+                raise gemini_error(model, error) from error
+
+            if meta:
+                yield {"type": "usage", **gemini_usage("Paper chat", model, meta).as_dict()}
+            if reason != genai_types.FinishReason.STOP:
+                raise ModelError(
+                    f"The answer stopped early ({reason.value if reason else 'blocked'}). Please ask again."
+                )
+            calls = [part.function_call for part in parts if part.function_call]
+            if not calls:
+                return
+            if round_number == MAX_TOOL_ROUNDS:
+                raise ModelError(TOO_MANY_ROUNDS)
+
+            contents.append(genai_types.Content(role="model", parts=parts))
+            results = []
+            for call in calls:
+                yield {"type": "tool", "label": LABELS.get(call.name, "Working")}
+                text, proposal = run_tool(call.name, call.args, express, user)
+                if proposal:
+                    yield proposal
+                outcome = {"error" if text.startswith("Error:") else "result": text}
+                results.append(
+                    genai_types.Part(
+                        function_response=genai_types.FunctionResponse(id=call.id, name=call.name, response=outcome)
+                    )
+                )
+            contents.append(genai_types.Content(role="user", parts=results))
+
+
+def _openai_loop(
+    keys: Keys, user: str, saved: dict, history: list[dict], script: str | None, model: str, web_url: str
+) -> Iterator[dict]:
+    """The same loop in OpenAI's format."""
+    tools = [
+        {
+            "type": "function",
+            "name": tool["name"],
+            "description": tool["description"],
+            "parameters": openai_schema(TOOLS[tool["name"]]),
+            "strict": True,
+        }
+        for tool in tool_definitions(bool(script))
+    ]
+    system = "\n\n".join(block["text"] for block in prompts.chat_system(load(saved), script))
+    messages: list = [{"role": m["role"], "content": m["content"]} for m in history]
+    headers = {"Authorization": f"Bearer {shared_secret()}"}
+    with openai_client(keys) as client, httpx2.Client(base_url=web_url, headers=headers, timeout=30) as express:
+        for round_number in range(MAX_TOOL_ROUNDS + 1):
+            reply = None
+            try:
+                with client.responses.create(
+                    model=model,
+                    instructions=system,
+                    input=messages,
+                    tools=tools,
+                    max_output_tokens=MAX_OUTPUT_TOKENS,
+                    reasoning={"effort": "medium"},
+                    store=False,
+                    stream=True,
+                ) as stream:
+                    for event in stream:
+                        if event.type == "response.output_text.delta":
+                            yield {"type": "text", "text": event.delta}
+                        elif event.type in ("response.completed", "response.incomplete", "response.failed"):
+                            reply = event.response
+            except openai.OpenAIError as error:
+                raise openai_error(model, error) from error
+            if not reply:
+                raise ModelError("The answer was cut off. Please ask again.")
+
+            if reply.usage:
+                yield {"type": "usage", **openai_usage("Paper chat", model, reply.usage).as_dict()}
+            if problem := openai_problem(reply):
+                raise ModelError(f"The answer stopped early ({problem}). Please ask again.")
+            calls = [item for item in reply.output if item.type == "function_call"]
+            if not calls:
+                return
+            if round_number == MAX_TOOL_ROUNDS:
+                raise ModelError(TOO_MANY_ROUNDS)
+
+            # Its reasoning goes back too, encrypted, because OpenAI stores nothing for us.
+            messages += [item.to_dict(mode="json", exclude_none=True) for item in reply.output]
+            for call in calls:
+                yield {"type": "tool", "label": LABELS.get(call.name, "Working")}
+                try:
+                    arguments = json.loads(call.arguments)
+                except ValueError:
+                    arguments = None  # run_tool tells the model that the call is not valid
+                text, proposal = run_tool(call.name, arguments, express, user)
+                if proposal:
+                    yield proposal
+                messages.append({"type": "function_call_output", "call_id": call.call_id, "output": text})

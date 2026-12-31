@@ -22,13 +22,15 @@ export default function WriteDialog({ settings, script, onWrite, onClose }) {
   const [sending, setSending] = useState(false)
 
   const provider = settings.models.find((m) => m.id === model).provider
-  const rival = second && second !== model ? second : settings.models.find((m) => m.provider !== provider).id
+  const noKey = new Map(settings.keys.filter((k) => !k.ending && !k.shared).map((k) => [k.provider, k.name]))
+  const others = settings.models.filter((m) => m.provider !== provider)
+  const rival = second && second !== model ? second : (others.find((m) => !noKey.has(m.provider)) ?? others[0]).id
   const models = (skip) =>
     settings.models
       .filter((m) => m.id !== skip)
       .map((m) => (
         <option key={m.id} value={m.id}>
-          {m.name}, {m.about}
+          {m.name}, {noKey.has(m.provider) ? `needs your ${noKey.get(m.provider)} key` : m.about}
         </option>
       ))
 

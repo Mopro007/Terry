@@ -54,7 +54,7 @@ export default function Chat({ paperId, messages, hasScript, onChange }) {
           </button>
         )}
       </div>
-      {!count && !live && <p className="soft">Claude has the paper open and can suggest changes to your script. You decide what gets used.</p>}
+      {!count && !live && <p className="soft">Terry has the paper open and can suggest changes to your script. You decide what gets used.</p>}
       {messages.map((m) => (
         <div key={m._id} className={`msg ${m.role === 'user' ? 'me' : ''}`}>
           {m.content}

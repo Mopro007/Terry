@@ -30,7 +30,7 @@ Each run prints the brief, the script with its evidence, an AI review, captions 
 ## How a script is made
 
 1. `papers.py` gets the title, abstract and PDF text from arXiv.
-2. The cheapest model writes a brief from the abstract. That is Gemini 3.5 Flash-Lite with a Gemini key, and Claude Haiku 5.5 without one.
+2. The cheapest model writes a brief from the abstract. That is Gemini 3.5 Flash-Lite with a Gemini key, Claude Haiku 5.5 with a Claude key, and GPT-6 Luna with only an OpenAI key.
 3. The script model (Claude Opus 5.6 unless you choose another) reads the whole paper and writes the script, captions and a quote for every claim.
 4. `checks.py` looks up each quote in the paper with plain code. ❌ marks a quote that is not there. A ✅ means the quote is real, not that it proves the claim, so read it too.
 5. Claude Opus 5.6 reviews the script in a separate call. With `--compare`, it reviews only the winner.
@@ -45,4 +45,4 @@ The voice lives in `terry_ai/style/`: `voice.md` holds the rules for every scrip
 uv run pytest
 ```
 
-The tests make no paid calls. They run the real Claude and Gemini libraries against a small local server.
+The tests make no paid calls. They run the real Claude, Gemini and OpenAI libraries against a small local server.

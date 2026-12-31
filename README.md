@@ -17,14 +17,14 @@ Terry works right away with ten sample papers. No key and no database account ne
 
 Open `.env` in this folder, paste your Claude key after `ANTHROPIC_API_KEY=`, and run `npm start` again. You can also paste it in Terry's **Settings**. The samples disappear and Terry looks for real papers. Git ignores `.env`, so your key never reaches GitHub.
 
-Other values in `.env` are optional: a Gemini key (rates papers for free, and lets you compare two scripts), an OpenAlex key (citation counts), and `MONGODB_URI` (without it, Terry runs its own local MongoDB and keeps the data in `.data/`).
+Other values in `.env` are optional: a Gemini key (rates papers for free, and lets you compare two scripts), an OpenAI key (its models can do the same work), an OpenAlex key (citation counts), and `MONGODB_URI` (without it, Terry runs its own local MongoDB and keeps the data in `.data/`).
 
 ## Put it online
 
 The camera works on a phone only over https, so using Terry on your phone needs a deploy. [`render.yaml`](render.yaml) describes two free Render services.
 
 1. Create a free MongoDB Atlas cluster and copy its connection string.
-2. In Render, choose **New > Blueprint** and pick this repository. Render asks for `MONGODB_URI`, `ANTHROPIC_API_KEY` and the two optional keys.
+2. In Render, choose **New > Blueprint** and pick this repository. Render asks for `MONGODB_URI`, `ANTHROPIC_API_KEY` and the optional keys.
 3. Open terry-web, copy `SETUP_CODE` from **Environment**, open Terry's address and create your account.
 4. On [cron-job.org](https://cron-job.org/), call `https://YOUR-TERRY-WEB-ADDRESS/health` every 10 minutes from 07:00 to 01:00. It keeps Terry awake and starts the weekly run. All day would use up Render's 750 free hours.
 
@@ -32,7 +32,7 @@ On an iPhone, open Terry in Safari, then **Share > Add to Home Screen**. To chec
 
 ## Invite people
 
-In **Settings**, the owner (the account made during setup) can create an invite link. Everyone who joins has their own papers, scripts, chats and settings, and starts with samples until they paste their own Claude or Gemini key in **Settings**.
+In **Settings**, the owner (the account made during setup) can create an invite link. Everyone who joins has their own papers, scripts, chats and settings, and starts with samples until they paste their own Claude, Gemini or OpenAI key in **Settings**.
 
 - Each AI request, including the weekly run, is paid by the person it is for. Without a key it stops. The keys in the environment work only for the owner.
 - Saved keys are encrypted with `KEYS_SECRET`. If you deployed before it existed, sync the Blueprint or add it to terry-web yourself, as a long random text. If it changes, everyone has to paste their keys again.
@@ -41,7 +41,7 @@ In **Settings**, the owner (the account made during setup) can create an invite 
 ## How it works
 
 ```text
-phone or laptop ──> terry-web (Express, React, MongoDB) <──> terry-ai (Python, FastAPI) ──> Claude, Gemini, arXiv, …
+phone or laptop ──> terry-web (Express, React, MongoDB) <──> terry-ai (Python, FastAPI) ──> Claude, Gemini, OpenAI, arXiv, …
 ```
 
 - `web/`: the React app. `Stage.jsx` is the teleprompter, and `recorder.js` holds the camera code. `Editor.jsx` and `edit/` cut silences and add captions, transitions and animations on the phone itself, with WebCodecs ([Mediabunny](https://mediabunny.dev)) and a small Whisper model, so the server never sees a video. For animations the server gets only the spoken words, and the AI answers with a plan of scenes that `edit/draw.js` draws.
