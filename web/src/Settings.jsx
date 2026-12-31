@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { post, put, useData } from './api.js'
-import { attempt, Close, Dialog, Loading, PARTS, Problem, toast } from './ui.jsx'
+import { changeTheme, savedTheme, THEMES } from './theme.js'
+import { attempt, Close, Dialog, Edge, Loading, PARTS, Problem, toast } from './ui.jsx'
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 
@@ -30,10 +31,12 @@ export default function Settings({ session, onClose, onSignOut }) {
             <h2>Settings</h2>
             <Close onClick={onClose} />
           </div>
+          <Edge />
         </div>
         <div className="db sections">
+          <Theme />
           {error && !data && <Problem error={error} onRetry={reload} />}
-          {!data && !error && <Loading />}
+          {!data && !error && <Loading>Opening your settings</Loading>}
           <Keys ai={session.ai} />
           {data && <Form s={data} save={save} onRun={run} />}
           <section>
@@ -53,6 +56,34 @@ export default function Settings({ session, onClose, onSignOut }) {
         </div>
       </div>
     </Dialog>
+  )
+}
+
+function Theme() {
+  const [theme, setTheme] = useState(savedTheme)
+  return (
+    <section>
+      <h3 id="theme">Theme</h3>
+      <div className="themes" role="radiogroup" aria-labelledby="theme">
+        {THEMES.map(([key, name]) => (
+          <label key={key}>
+            <input
+              type="radio" name="theme" value={key} checked={theme === key}
+              onChange={(e) => {
+                setTheme(key)
+                changeTheme(key, e.target.parentElement)
+              }}
+            />
+            <span className={`swatch ${key}`} aria-hidden="true">
+              <i />
+              <i />
+            </span>
+            <span className="name">{name}</span>
+          </label>
+        ))}
+      </div>
+      <p className="soft sm">System follows this device, and changes when it does. The choice is saved on this device only.</p>
+    </section>
   )
 }
 
@@ -137,7 +168,7 @@ function Form({ s, save, onRun }) {
               {name} <b>{weights[key]}</b>
             </span>
             <input
-              type="range" min="0" max="60" step="5" value={weights[key]}
+              type="range" min="0" max="60" step="5" value={weights[key]} style={{ '--v': weights[key] / 60 }}
               onChange={(e) => setWeights({ ...weights, [key]: Number(e.target.value) })}
               onPointerUp={() => save({ weights })}
               onKeyUp={() => save({ weights })}

@@ -41,7 +41,7 @@ function List({ scripts, error, reload, onSettings, onFilmed, offline }) {
       <Band title="Teleprompter" sub="Pick a script and it opens over your camera" onSettings={onSettings} />
       <div className="wrap">
         {error && !scripts && <Problem error={error} onRetry={reload} />}
-        {!scripts && !error && <Loading />}
+        {!scripts && !error && <Loading>Opening your scripts</Loading>}
         {left && !current && (
           <div className="box stack left-take">
             <p>A video from last time is not saved yet: {left.title}</p>
@@ -109,7 +109,7 @@ function List({ scripts, error, reload, onSettings, onFilmed, offline }) {
         )}
       </div>
       {video && (
-        <Suspense>
+        <Suspense fallback={<div className="wait over"><Loading>Opening the editor</Loading></div>}>
           <Editor {...video} onSaved={() => video.left && dropDraft()} onClose={() => setVideo(null)} />
         </Suspense>
       )}

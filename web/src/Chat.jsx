@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { ask, del, post } from './api.js'
-import { attempt, spoken, toast } from './ui.jsx'
+import { attempt, Ring, spoken, toast, Typed } from './ui.jsx'
 
 const IDEAS = ['Explain it simply', 'What are the limits?']
 
@@ -82,8 +82,12 @@ export default function Chat({ paperId, messages, hasScript, onChange }) {
         <>
           <div className="msg me">{live.question}</div>
           <div className="msg" role="status">
-            {live.answer}
-            {live.working && <span className="soft"> {live.working}</span>}
+            {live.answer && <Typed text={live.answer} most={600} />}
+            {live.working && (
+              <span className="soft working">
+                <Ring /> {live.working}
+              </span>
+            )}
           </div>
         </>
       )}
