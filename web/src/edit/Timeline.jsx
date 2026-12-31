@@ -70,7 +70,7 @@ function Strip({ frames, keep }) {
       pen.beginPath()
       pen.roundRect(x + (x > 0 ? GAP / 2 : 0), 0, Math.max(1, w - GAP / 2), high, 4)
       pen.clip()
-      pen.fillStyle = 'rgb(255 255 255 / .16)'
+      pen.fillStyle = 'rgb(22 20 58 / .12)'
       pen.fillRect(x, 0, w, high)
       if (frames.length) {
         const [{ picture }] = frames
