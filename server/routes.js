@@ -9,7 +9,7 @@ import { checkAi, currentWeights, finishedRuns, isChecking, SOURCE_NAMES, startR
 import { validRunTime } from './schedule.js'
 import { defaultWeights, MIN_RELEVANCE, total } from './scoring.js'
 import * as scripts from './scripts.js'
-import { readStyle, STYLES } from './styles.js'
+import { HOME, readStyle, STYLES } from './styles.js'
 
 export const api = express.Router()
 api.use(auth.sameOrigin)
@@ -377,7 +377,8 @@ async function settingsView(userId) {
   }
   const { _id, __v, userId: _u, createdAt, updatedAt, ...values } = s
   return {
-    ...values, weights: s.weights ?? defaultWeights(runs), customWeights: Boolean(s.weights), spent, wins: Object.values(wins),
+    // lean() skips the schema defaults, and accounts from before styles have neither field.
+    scriptStyle: HOME, ownStructure: '', ...values, weights: s.weights ?? defaultWeights(runs), customWeights: Boolean(s.weights), spent, wins: Object.values(wins),
     models: MODELS, briefModels: BRIEF_MODELS, styles: STYLES, defaults: { keywords: DEFAULT_KEYWORDS, rubric: DEFAULT_RUBRIC, weights: defaultWeights(runs) },
   }
 }

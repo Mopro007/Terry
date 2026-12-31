@@ -282,6 +282,14 @@ describe('scripts', () => {
     expect({ scriptStyle, ownStructure, count: styles.length }).toEqual({ scriptStyle: 'honest', ownStructure: 'Begin with a joke', count: 6 })
   })
 
+  it('offers the home style to an account from before styles existed', async () => {
+    await t.db.Settings.collection.updateMany({}, { $unset: { scriptStyle: '', ownStructure: '' } })
+    expect((await t.agent.get('/api/settings')).body).toMatchObject({ scriptStyle: 'honest', ownStructure: '' })
+    await t.agent.post(`/api/papers/${id}/scripts`).send({ models: ['claude-opus-5-6'], style: { id: 'story' } }).expect(202)
+    await idle()
+    expect((await t.agent.get('/api/settings')).body).toMatchObject({ scriptStyle: 'story', ownStructure: '' })
+  })
+
   it('refuses a model without a key', async () => {
     t.ai.status = { sample: false, claude: true, gemini: false }
     await (await import('../ai.js')).readStatus()

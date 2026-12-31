@@ -73,7 +73,7 @@ export const STYLES = [
   },
 ]
 
-const HOME = STYLES[0].id
+export const HOME = STYLES[0].id
 
 /** Check what the app sent and return the style to store: `{ id, name, structure }`. */
 export function readStyle(value) {
