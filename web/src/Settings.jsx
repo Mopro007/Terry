@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { del, post, put, useData } from './api.js'
 import { changeTheme, savedTheme, THEMES } from './theme.js'
-import { attempt, Close, copy, Dialog, Edge, Loading, PARTS, Problem, Ring, toast } from './ui.jsx'
+import { attempt, Close, Dialog, Edge, Loading, PARTS, Problem, Ring, toast } from './ui.jsx'
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 
@@ -48,7 +48,6 @@ export default function Settings({ session, onClose, onKeys, onSignOut }) {
             />
           )}
           {data && <Form s={data} save={save} onRun={run} />}
-          {session.user.owner && <Invite />}
           <Help owner={session.user.owner} />
           <section>
             <h3>Your data</h3>
@@ -100,14 +99,15 @@ function Theme() {
 
 const KEY_HELP = {
   claude: ['Writes scripts, answers in the paper chat and plans animations. Every use is billed to your Anthropic account.', 'https://platform.claude.com/settings/keys'],
-  gemini: ['Optional. Rates papers for free on its free tier, and can do all the other work too.', 'https://aistudio.google.com/apikey'],
-  openai: ['Optional. Can do all the work too. Every use is billed to your OpenAI account, which needs prepaid credit first.', 'https://platform.openai.com/api-keys'],
+  gemini: ['Has a free tier, which is enough to rate papers. Can do all the other work too.', 'https://aistudio.google.com/apikey'],
+  openai: ['Can do all the work. Every use is billed to your OpenAI account, which needs prepaid credit first.', 'https://platform.openai.com/api-keys'],
 }
 
-function Keys({ keys, onDone }) {
+/** `plain`: without the heading, for the sign-up step, which has its own. */
+export function Keys({ keys, onDone, plain }) {
   return (
-    <section>
-      <h3>Your AI keys</h3>
+    <section className={plain && 'stack'}>
+      {!plain && <h3>Your AI keys</h3>}
       <p>Terry uses your keys only for your papers, scripts and chats. They are stored encrypted, and the app never shows them again.</p>
       {keys.map((k) => (
         <Key key={k.provider} {...k} onDone={onDone} />
@@ -186,45 +186,6 @@ function Help({ owner }) {
           <Link className="sec button" to="/reports">
             Read the reports
           </Link>
-        )}
-      </div>
-    </section>
-  )
-}
-
-/** Only the owner sees this. */
-function Invite() {
-  const { data, setData } = useData('/invite')
-  if (!data) return null
-  const link = data.code && `${location.origin}/?invite=${data.code}`
-  const change = (work) => attempt(async () => setData(await work()))
-  return (
-    <section>
-      <h3>Invite people</h3>
-      <p>
-        Everyone gets a separate account and pays for AI with their own key. {data.people === 1 ? 'One person has joined.' : data.people > 1 && `${data.people} people have joined.`}
-      </p>
-      {link && (
-        <label className="field">
-          Invite link
-          <input type="text" readOnly value={link} onFocus={(e) => e.target.select()} />
-          <span className="soft sm">Anyone with this link can create an account. Turning it off keeps the accounts that exist.</span>
-        </label>
-      )}
-      <div className="row">
-        {link ? (
-          <>
-            <button className="pri" onClick={() => copy(link)}>
-              Copy link
-            </button>
-            <button className="sec" onClick={() => change(() => del('/invite'))}>
-              Turn off
-            </button>
-          </>
-        ) : (
-          <button className="sec" onClick={() => change(() => post('/invite'))}>
-            Create an invite link
-          </button>
         )}
       </div>
     </section>

@@ -4,13 +4,17 @@ import request from 'supertest'
 
 /** A stand-in for terry-ai: same endpoints, answers chosen by each test. */
 export async function startFakeAi() {
-  const ai = { status: { claude: true, gemini: true, openai: false }, calls: [], answers: {} }
+  const ai = { status: { claude: true, gemini: true, openai: false }, calls: [], answers: {}, mails: [], mailWorks: true }
   const server = http.createServer(async (req, res) => {
     let raw = ''
     for await (const chunk of req) raw += chunk
     const body = raw ? JSON.parse(raw) : undefined
     const reply = (status, data) => res.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify(data))
     if (req.url === '/health') return reply(200, { ok: true })
+    // Google's side of scripts/mail.gs: a redirect to the answer, and a web page when something is wrong.
+    if (req.url === '/mail') return res.writeHead(302, { Location: ai.mailWorks && body.secret === 'mail-secret' && ai.mails.push(body) ? '/mail/ok' : '/mail/broken' }).end()
+    if (req.url === '/mail/ok') return reply(200, { ok: true })
+    if (req.url === '/mail/broken') return res.writeHead(200, { 'Content-Type': 'text/html' }).end('<p>Error</p>')
     if (req.headers.authorization !== 'Bearer local-development-only') return reply(401, {})
     if (req.url === '/status') return reply(200, ai.status)
     ai.calls.push({ url: req.url, body })
@@ -26,6 +30,7 @@ export async function startFakeAi() {
   })
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
   process.env.AI_URL = `http://127.0.0.1:${server.address().port}`
+  Object.assign(process.env, { MAIL_URL: `${process.env.AI_URL}/mail`, MAIL_SECRET: 'mail-secret' })
   ai.close = () => server.close()
   return ai
 }
@@ -39,7 +44,15 @@ export async function startApp() {
   const { createApp } = await import('../app.js')
   const app = createApp()
   const agent = request.agent(app)
+  const code = () => ai.mails.at(-1).text.match(/\b\d{6}\b/)[0]
   return {
+    /** The code in the last email. */
+    code,
+    /** A new account, up to the first step. */
+    async join(person, email, password, extra) {
+      await person.post('/api/signup/code').send({ email }).expect(204)
+      return person.post('/api/signup').send({ email, password, code: code(), ...extra }).expect(201)
+    },
     ai, app, agent, db,
     internal: (method, url, body) => request(app)[method](`/internal${url}`).set('Authorization', 'Bearer local-development-only').send(body),
     async clear() {

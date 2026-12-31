@@ -30,7 +30,7 @@ export const get = (path) => request('GET', path).then(json)
 export const post = (path, body = {}) => request('POST', path, body).then(json)
 export const patch = (path, body, options) => request('PATCH', path, body, options).then(json)
 export const put = (path, body) => request('PUT', path, body).then(json)
-export const del = (path) => request('DELETE', path).then(json)
+export const del = (path, body) => request('DELETE', path, body).then(json)
 
 /** Read the chat answer line by line while it arrives. */
 export async function ask(paperId, question, onEvent) {

@@ -3,9 +3,6 @@ import request from 'supertest'
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest'
 import { startApp, until } from './helpers.js'
 
-const sendMail = vi.hoisted(() => vi.fn())
-vi.mock('../mail.js', async (original) => ({ ...(await original()), sendMail }))
-
 const PASSWORD = 'a long password'
 const PROBLEM = { text: 'The video froze after I pressed Save.', place: 'editor', device: 'iPhone, Safari, installed app, 430 × 932' }
 let t, ada, user
@@ -13,30 +10,32 @@ let t, ada, user
 beforeAll(async () => {
   t = await startApp()
   await t.agent.post('/api/setup').send({ email: 'moe@example.com', password: PASSWORD }).expect(201)
-  const { hashPassword } = await import('../auth.js')
-  user = await t.db.User.create({ email: 'ada@example.com', passwordHash: await hashPassword(PASSWORD) })
+  // Ada has no key and has not accepted the terms yet. Someone stuck there must be able to say so.
   ada = request.agent(t.app)
-  await ada.post('/api/login').send({ email: 'ada@example.com', password: PASSWORD }).expect(200)
+  await t.join(ada, 'ada@example.com', PASSWORD)
+  user = await t.db.User.findOne({ email: 'ada@example.com' }).lean()
 })
 afterAll(() => t.stop())
 beforeEach(async () => {
   await t.db.Report.deleteMany({})
-  sendMail.mockReset().mockResolvedValue()
+  await t.db.Mail.deleteMany({})
+  t.ai.mails.length = 0
+  t.ai.mailWorks = true
 })
 
 it('reaches the owner’s list and email', async () => {
   await ada.post('/api/reports').set('User-Agent', 'Test browser').send({ ...PROBLEM, status: 'fixed' }).expect(201)
   const { body } = await t.agent.get('/api/reports').expect(200)
   expect(body).toMatchObject([{ ...PROBLEM, email: 'ada@example.com', browser: 'Test browser', status: 'new' }])
-  await until(() => sendMail.mock.calls.length)
-  const [mail] = sendMail.mock.calls[0]
-  expect(mail).toMatchObject({ kind: 'report', to: 'moe@example.com' })
+  await until(() => t.ai.mails.length)
+  const [mail] = t.ai.mails
+  expect(mail.to).toBe('moe@example.com')
   for (const part of [PROBLEM.text, PROBLEM.device, 'ada@example.com', '/reports']) expect(mail.text).toContain(part)
 })
 
 it('keeps the report when the email fails', async () => {
   const log = vi.spyOn(console, 'error').mockImplementation(() => {})
-  sendMail.mockRejectedValue(new Error('No email settings'))
+  t.ai.mailWorks = false
   await ada.post('/api/reports').send(PROBLEM).expect(201)
   await until(() => log.mock.calls.length)
   expect((await t.agent.get('/api/reports')).body).toHaveLength(1)

@@ -102,6 +102,7 @@ const isFree = (model, settings) => settings?.geminiFree && model.startsWith('ge
 export async function saveUsage(userId, items = []) {
   if (!items.length) return
   const settings = await Settings.findOne({ userId }).lean()
+  if (!settings) return // the account was deleted meanwhile
   await Usage.insertMany(items.map((u) => ({ ...u, userId, cost: isFree(u.model, settings) ? 0 : (u.cost ?? 0) })))
 }
 

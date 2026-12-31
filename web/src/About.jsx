@@ -23,8 +23,8 @@ const STEPS = [
   ['Post it', 'Save the video and copy the caption and hashtags Terry wrote. You post it yourself: Terry never posts for you.'],
 ]
 
-/** Without `user`, a page for visitors who are not signed in. */
-export default function About({ user, onSettings }) {
+/** With `alone`, a page of its own for people who are not in the app yet. */
+export default function About({ user, alone, onSettings }) {
   const { hash } = useLocation()
   useEffect(() => {
     if (!location.hash) scrollTo(0, 0)
@@ -43,7 +43,7 @@ export default function About({ user, onSettings }) {
         </section>
         <section>
           <h2>How to use Terry</h2>
-          <ol className="steps">
+          <ol className="howto">
             {STEPS.map(([name, text]) => (
               <li key={name}>
                 <b>{name}</b>
@@ -83,7 +83,7 @@ export default function About({ user, onSettings }) {
       </div>
     </>
   )
-  if (user) return body
+  if (!alone) return body
   return (
     <main className="page">
       <div id="note">

@@ -1,9 +1,9 @@
 /* The About page and the list of problem reports. Colours and type come from styles.css. */
 .wrap.read{max-width:800px}
-.steps{list-style:none;margin:0;padding:0;counter-reset:step;display:grid;gap:22px}
-.steps li{counter-increment:step;display:grid;grid-template-columns:44px 1fr;gap:4px 14px}
-.steps li>*{grid-column:2}
-.steps li::before{content:counter(step);grid-column:1;grid-row:1/3;justify-self:start;align-self:start;min-width:34px;padding:3px 8px;border-radius:4px;background:var(--hi);color:var(--on-hi);font-size:28px;line-height:32px;text-align:center;font-variant-numeric:lining-nums}
+.howto{list-style:none;margin:0;padding:0;counter-reset:step;display:grid;gap:22px}
+.howto li{counter-increment:step;display:grid;grid-template-columns:44px 1fr;gap:4px 14px}
+.howto li>*{grid-column:2}
+.howto li::before{content:counter(step);grid-column:1;grid-row:1/3;justify-self:start;align-self:start;min-width:34px;padding:3px 8px;border-radius:4px;background:var(--hi);color:var(--on-hi);font-size:28px;line-height:32px;text-align:center;font-variant-numeric:lining-nums}
 .report textarea{resize:vertical;field-sizing:content;min-height:140px}
 .item .said{white-space:pre-line;overflow-wrap:anywhere}
 .item select{width:180px}
