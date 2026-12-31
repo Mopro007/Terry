@@ -11,6 +11,7 @@ import { checkAi, currentWeights, finishedRuns, isChecking, removeSamples, SOURC
 import { validRunTime } from './schedule.js'
 import { defaultWeights, MIN_RELEVANCE, total } from './scoring.js'
 import * as scripts from './scripts.js'
+import { HOME, readStyle, STYLES } from './styles.js'
 
 export const api = express.Router()
 api.use(auth.sameOrigin)
@@ -182,7 +183,7 @@ function scriptView(s) {
   if (!s) return null
   const stopped = s.job && !s.job.error && !working(s)
   return {
-    id: s._id, paper: s.paper, status: s.status, note: s.note, model: s.model && modelName(s.model), hook: s.hook, body: s.body,
+    id: s._id, paper: s.paper, status: s.status, note: s.note, model: s.model && modelName(s.model), style: s.style?.name, hook: s.hook, body: s.body,
     job: s.job && { kind: s.job.kind, stage: s.job.stage, error: stopped ? 'This took too long and was stopped. Please try again.' : s.job.error },
     claims: s.claims, unsourcedNumbers: s.unsourcedNumbers, pronunciations: s.pronunciations, captions: s.captions, fullText: s.fullText,
     review: s.review && { ...s.review, model: modelName(s.review.model) }, sample: Boolean(s.sample), views: s.views ?? null, updatedAt: s.updatedAt,
@@ -208,7 +209,7 @@ api.post('/papers/:id/scripts', async (req, res) => {
   await findScore(req)
   const models = [...new Set(Array.isArray(req.body.models) ? req.body.models : [])]
   if (models.length < 1 || models.length > 2) throw new HttpError(400, 'Choose one model, or two different ones to compare.')
-  res.status(202).json(scriptView((await scripts.write(req.user._id, req.params.id, models)).toObject()))
+  res.status(202).json(scriptView((await scripts.write(req.user._id, req.params.id, models, readStyle(req.body.style))).toObject()))
 })
 
 const NEXT_STATUS = ['draft', 'approved', 'filmed', 'posted', 'dismissed']
@@ -415,8 +416,9 @@ async function settingsView(userId) {
   }))
   const { _id, __v, userId: _u, createdAt, updatedAt, ...values } = s
   return {
-    ...values, weights: s.weights ?? defaultWeights(runs), customWeights: Boolean(s.weights), spent, wins: Object.values(wins), keys,
-    models: MODELS, briefModels: BRIEF_MODELS, defaults: { keywords: DEFAULT_KEYWORDS, rubric: DEFAULT_RUBRIC, weights: defaultWeights(runs) },
+    // lean() skips the schema defaults, and accounts from before styles have neither field.
+    scriptStyle: HOME, ownStructure: '', ...values, weights: s.weights ?? defaultWeights(runs), customWeights: Boolean(s.weights), spent, wins: Object.values(wins), keys,
+    models: MODELS, briefModels: BRIEF_MODELS, styles: STYLES, defaults: { keywords: DEFAULT_KEYWORDS, rubric: DEFAULT_RUBRIC, weights: defaultWeights(runs) },
   }
 }
 

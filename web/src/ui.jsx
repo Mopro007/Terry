@@ -125,10 +125,11 @@ export function Dialog({ id, label, onClose, children }) {
   useEffect(() => {
     const dialog = ref.current
     dialog.showModal()
+    const before = document.documentElement.style.overflow
     document.documentElement.style.overflow = 'hidden'
     return () => {
       dialog.close()
-      document.documentElement.style.overflow = ''
+      document.documentElement.style.overflow = before
     }
   }, [])
   return (

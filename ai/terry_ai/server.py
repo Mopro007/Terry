@@ -48,6 +48,7 @@ class ScriptBody(AiBody):
     paper: dict
     model: str
     examples: list[str] = []
+    structure: str = ""
 
 
 class RewriteBody(ScriptBody):
@@ -104,12 +105,14 @@ def test_key(body: CheckKeyBody) -> dict:
 
 @app.post("/script", dependencies=[Guard])
 def script(body: ScriptBody) -> dict:
-    return answer(jobs.write_script(body.keys, body.paper, body.model, body.examples))
+    return answer(jobs.write_script(body.keys, body.paper, body.model, body.examples, body.structure))
 
 
 @app.post("/rewrite", dependencies=[Guard])
 def rewrite(body: RewriteBody) -> dict:
-    return answer(jobs.rewrite(body.keys, body.paper, body.model, body.examples, body.spoken, body.instruction))
+    return answer(
+        jobs.rewrite(body.keys, body.paper, body.model, body.examples, body.spoken, body.instruction, body.structure)
+    )
 
 
 @app.post("/review", dependencies=[Guard])
