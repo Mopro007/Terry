@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { get } from '../api.js'
-import { Icon } from '../ui.jsx'
+import { Icon, Ring } from '../ui.jsx'
 import { toEdited } from './cuts.js'
 import { mentions, openPage, paperScenes, shotAt } from './paper.js'
 import { clock } from './player.js'
@@ -35,10 +35,9 @@ export default function Paper({ paper, keep, time, onShow }) {
   if (state === 'none') return <p>Terry can show the paper when your video reads one of your scripts. This video matches none of them.</p>
   if (state === 'loading') {
     return (
-      <>
-        <p role="status">Getting a picture of the paper</p>
-        <progress aria-label="Getting a picture of the paper" />
-      </>
+      <p className="row nowrap" role="status">
+        <Ring /> Getting a picture of the paper
+      </p>
     )
   }
   if (state === 'failed') {
