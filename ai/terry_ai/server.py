@@ -9,9 +9,10 @@ from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, SecretStr
 
-from . import agent, animations, jobs, runner
+from . import agent, animations, jobs, picture, runner
 from .config import LOCAL_WEB, shared_secret
 from .keys import OWNER, Keys
+from .papers import PaperError
 from .providers import ModelError, Usage, check_key
 
 logging.basicConfig(level=logging.INFO)
@@ -89,7 +90,8 @@ def answer(result: tuple[dict, list[Usage]]) -> dict:
 
 
 @app.exception_handler(ModelError)
-def model_error(_, error: ModelError):
+@app.exception_handler(PaperError)
+def known_error(_, error: Exception):
     return JSONResponse({"error": str(error)}, status_code=502)
 
 
@@ -135,6 +137,16 @@ def review(body: ReviewBody) -> dict:
 @app.post("/animations", dependencies=[Guard])
 def plan_animations(body: AnimationsBody) -> dict:
     return answer(animations.plan(body.keys, body.paper, body.model, [w.model_dump() for w in body.words]))
+
+
+class PictureBody(BaseModel):
+    paper: dict
+
+
+@app.post("/picture", dependencies=[Guard])
+def paper_picture(body: PictureBody) -> dict:
+    """The first page of a paper as a picture. It costs nothing, so it needs no keys."""
+    return {"result": picture.first_page(body.paper)}
 
 
 @app.post("/chat", dependencies=[Guard])

@@ -1,5 +1,6 @@
 /** Put one frame together: the video, a transition, the animation and the caption. The preview and the finished video both use it. */
 import { drawBack, drawScene, ease } from './draw.js'
+import { drawPaper } from './paper.js'
 
 export const LAYOUTS = { split: 'Split screen', full: 'Full screen', over: 'Over the video' }
 const MOVE = 0.45 // seconds for a scene to come or go
@@ -40,7 +41,8 @@ export class Composer {
       pen.save()
       // Between two scenes only the drawing changes. The sheet stays.
       if (scene.follows) pen.globalAlpha *= ease((time - scene.start) / 0.3)
-      drawScene(pen, style, scene, time - scene.start, area)
+      if (scene.kind === 'paper') drawPaper(pen, scene, time - scene.start, area)
+      else drawScene(pen, style, scene, time - scene.start, area)
       pen.restore()
     }
     if (layout === 'split') {

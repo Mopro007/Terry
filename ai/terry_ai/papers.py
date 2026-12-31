@@ -94,6 +94,22 @@ _cache: OrderedDict[str, Paper] = OrderedDict()
 CACHE_SIZE = 6  # the paper chat asks for the same paper many times; free servers have little memory
 
 
+def fetch_pdf(saved: dict) -> bytes | None:
+    """The PDF of a paper Terry has saved. None when there is none that Terry may use."""
+    if saved.get("arxivId"):
+        url = f"{ARXIV}/pdf/{parse_arxiv_id(saved['arxivId'])}"
+    elif saved.get("source") == "biorxiv" and (saved.get("license") or "").lower().startswith(OPEN_LICENSES):
+        url = f"https://www.biorxiv.org/content/{saved['doi']}.full.pdf"
+    else:
+        return None
+    try:
+        response = httpx2.get(url, timeout=60, follow_redirects=True)
+        response.raise_for_status()
+    except httpx2.HTTPError as error:
+        raise PaperError(f"The PDF could not be loaded: {error}") from error
+    return response.content
+
+
 def load(saved: dict) -> Paper:
     """Get the text of a paper Terry has saved. Falls back to the abstract, and says so."""
     key = saved.get("arxivId") or saved.get("doi") or saved["title"]
@@ -103,19 +119,13 @@ def load(saved: dict) -> Paper:
     paper = Paper(
         key, saved["title"], saved.get("authors", []), saved["abstract"], saved["abstract"], saved.get("url", ""), False
     )
-    pdf_url = None
-    if saved.get("arxivId"):
-        pdf_url = f"{ARXIV}/pdf/{parse_arxiv_id(saved['arxivId'])}"
-    elif saved.get("source") == "biorxiv" and (saved.get("license") or "").lower().startswith(OPEN_LICENSES):
-        pdf_url = f"https://www.biorxiv.org/content/{saved['doi']}.full.pdf"
-    if pdf_url:
-        try:
-            response = httpx2.get(pdf_url, timeout=60, follow_redirects=True)
-            response.raise_for_status()
-            paper.text, paper.full_text = pdf_text(response.content), True
-        except (httpx2.HTTPError, PaperError) as error:
-            log.warning("No full text for %s: %s", key, error)
-            return paper  # not cached, so the next call tries again
+    try:
+        data = fetch_pdf(saved)
+        if data:
+            paper.text, paper.full_text = pdf_text(data), True
+    except PaperError as error:
+        log.warning("No full text for %s: %s", key, error)
+        return paper  # not cached, so the next call tries again
     _cache[key] = paper
     while len(_cache) > CACHE_SIZE:
         _cache.popitem(last=False)

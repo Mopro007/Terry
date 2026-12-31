@@ -8,6 +8,7 @@ import { BRIEF_MODELS, config, DEFAULT_KEYWORDS, DEFAULT_RUBRIC, modelName, MODE
 import { Chat, Event, Paper, PERSONAL, Run, Score, Script, Settings, User } from './db.js'
 import { HttpError } from './errors.js'
 import { checkFormat, keyEndings, PROVIDERS, removeKey, saveKey } from './keys.js'
+import { pagePicture } from './pictures.js'
 import { checkAi, currentWeights, finishedRuns, isChecking, removeSamples, SOURCE_NAMES, startRun } from './runs.js'
 import { validRunTime } from './schedule.js'
 import { defaultWeights, MIN_RELEVANCE, total } from './scoring.js'
@@ -254,6 +255,15 @@ api.post('/animations', async (req, res) => {
 
 api.get('/animations/:plan', (req, res) => {
   res.json(animations.read(req.user._id, req.params.plan))
+})
+
+/** The first page of the script's paper, for the video. No AI, so it costs nothing. */
+api.get('/scripts/:id/page', async (req, res) => {
+  const { paper: id } = await findScript(req)
+  const paper = await Paper.findById(id).lean()
+  if (!paper) throw new HttpError(404, 'This paper is gone.')
+  const { title, authors, abstract, url } = paper
+  res.json({ title, authors, abstract, source: url, picture: await pagePicture(paper) })
 })
 
 // ---------- chat ----------
