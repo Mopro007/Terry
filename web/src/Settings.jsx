@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { del, post, put, useData } from './api.js'
 import { changeTheme, savedTheme, THEMES } from './theme.js'
-import { attempt, Close, copy, Dialog, Edge, Loading, PARTS, Problem, Ring, toast } from './ui.jsx'
+import { FieldForm, VoiceForm } from './Welcome.jsx'
+import { attempt, Close, Dialog, Edge, Loading, PARTS, Problem, Ring, toast } from './ui.jsx'
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 
@@ -46,8 +47,7 @@ export default function Settings({ session, onClose, onKeys, onSignOut }) {
               }}
             />
           )}
-          {data && <Form s={data} save={save} onRun={run} />}
-          {session.user.owner && <Invite />}
+          {data && <Form s={data} save={save} onRun={run} onChange={setData} owner={session.user.owner} />}
           <section>
             <h3>Your data</h3>
             <div className="row">
@@ -98,14 +98,15 @@ function Theme() {
 
 const KEY_HELP = {
   claude: ['Writes scripts, answers in the paper chat and plans animations. Every use is billed to your Anthropic account.', 'https://platform.claude.com/settings/keys'],
-  gemini: ['Optional. Rates papers for free on its free tier, and can do all the other work too.', 'https://aistudio.google.com/apikey'],
-  openai: ['Optional. Can do all the work too. Every use is billed to your OpenAI account, which needs prepaid credit first.', 'https://platform.openai.com/api-keys'],
+  gemini: ['Has a free tier, which is enough to rate papers. Can do all the other work too.', 'https://aistudio.google.com/apikey'],
+  openai: ['Can do all the work. Every use is billed to your OpenAI account, which needs prepaid credit first.', 'https://platform.openai.com/api-keys'],
 }
 
-function Keys({ keys, onDone }) {
+/** `plain`: without the heading, for the sign-up step, which has its own. */
+export function Keys({ keys, onDone, plain }) {
   return (
-    <section>
-      <h3>Your AI keys</h3>
+    <section className={plain && 'stack'}>
+      {!plain && <h3>Your AI keys</h3>}
       <p>Terry uses your keys only for your papers, scripts and chats. They are stored encrypted, and the app never shows them again.</p>
       {keys.map((k) => (
         <Key key={k.provider} {...k} onDone={onDone} />
@@ -168,46 +169,7 @@ function Key({ provider, name, ending, shared, onDone }) {
   )
 }
 
-/** Only the owner sees this. */
-function Invite() {
-  const { data, setData } = useData('/invite')
-  if (!data) return null
-  const link = data.code && `${location.origin}/?invite=${data.code}`
-  const change = (work) => attempt(async () => setData(await work()))
-  return (
-    <section>
-      <h3>Invite people</h3>
-      <p>
-        Everyone gets a separate account and pays for AI with their own key. {data.people === 1 ? 'One person has joined.' : data.people > 1 && `${data.people} people have joined.`}
-      </p>
-      {link && (
-        <label className="field">
-          Invite link
-          <input type="text" readOnly value={link} onFocus={(e) => e.target.select()} />
-          <span className="soft sm">Anyone with this link can create an account. Turning it off keeps the accounts that exist.</span>
-        </label>
-      )}
-      <div className="row">
-        {link ? (
-          <>
-            <button className="pri" onClick={() => copy(link)}>
-              Copy link
-            </button>
-            <button className="sec" onClick={() => change(() => del('/invite'))}>
-              Turn off
-            </button>
-          </>
-        ) : (
-          <button className="sec" onClick={() => change(() => post('/invite'))}>
-            Create an invite link
-          </button>
-        )}
-      </div>
-    </section>
-  )
-}
-
-function Form({ s, save, onRun }) {
+function Form({ s, save, onRun, onChange, owner }) {
   const [weights, setWeights] = useState(s.weights)
   useEffect(() => setWeights(s.weights), [s.weights])
   const noKey = new Map(s.keys.filter((k) => !k.ending && !k.shared).map((k) => [k.provider, k.name]))
@@ -231,6 +193,10 @@ function Form({ s, save, onRun }) {
       {label}
     </label>
   )
+  const onField = (next) => {
+    onChange(next)
+    toast(next.field.name === s.field.name ? 'Saved' : 'Field changed. Look for papers now, or wait for the weekly run.')
+  }
   return (
     <>
       <section>
@@ -305,7 +271,26 @@ function Form({ s, save, onRun }) {
       </section>
 
       <section>
-        <h3>Your niche</h3>
+        <h3>Your voice</h3>
+        <p>{owner ? 'Terry already knows how you talk, so your scripts use that. Anything you write here replaces it, and empty boxes bring it back.' : 'Terry writes your scripts the way you talk. New scripts follow what you save here.'}</p>
+        <VoiceForm
+          settings={s} button="Save your voice"
+          onDone={(next) => {
+            onChange(next)
+            toast('Saved')
+          }}
+        />
+      </section>
+
+      <section>
+        <h3>Your field</h3>
+        <p>
+          <b>{s.field.name}.</b> {s.field.about}
+        </p>
+        <details key={`${s.field.name}${s.field.description}`}>
+          <summary>Change your field</summary>
+          <FieldForm settings={s} current button="Use this field" onDone={onField} />
+        </details>
         <Save label="Search words, one per line" value={s.keywords.join('\n')} standard={s.defaults.keywords.join('\n')} rows={8} onSave={(v) => save({ keywords: v.split('\n') })} />
         <Save label="How Terry judges relevance" value={s.rubric} standard={s.defaults.rubric} rows={9} onSave={(v) => save({ rubric: v })} />
       </section>

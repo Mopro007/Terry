@@ -1,6 +1,6 @@
 # Terry
 
-Terry finds new research where AI meets neuroscience, ranks it by how well it would work as a video, writes one-minute scripts with a source for every claim, and records you with a teleprompter over the camera.
+Terry finds new research in your field, ranks it by how well it would work as a video, writes one-minute scripts with a source for every claim, and records you with a teleprompter over the camera.
 
 ## Start it on your computer
 
@@ -30,13 +30,28 @@ The camera works on a phone only over https, so using Terry on your phone needs 
 
 On an iPhone, open Terry in Safari, then **Share > Add to Home Screen**. To check how a phone records, open `/record-test`. It needs no account and uploads nothing.
 
-## Invite people
+## Let people in
 
-In **Settings**, the owner (the account made during setup) can create an invite link. Everyone who joins has their own papers, scripts, chats and settings, and starts with samples until they paste their own Claude, Gemini or OpenAI key in **Settings**.
+Anyone can sign up at `/sign-up`: a code by email, a password, at least one own Claude, Gemini or OpenAI key, and the terms at `/terms`. Until all of that is done, Terry stays closed for them. The owner (the account made during setup) skips these steps. Everyone has their own papers, scripts, chats, settings and dashboard.
+
+Sign-up opens once Terry can send email. Render's free plan blocks mail ports, so a small script in a Gmail account does it, for about 100 emails a day:
+
+1. In Render, open terry-web, then **Environment**, and copy `MAIL_SECRET`. The Blueprint creates it.
+2. On [script.google.com](https://script.google.com/), signed in to the Gmail account that should send the emails, start a **New project** and paste [`scripts/mail.gs`](scripts/mail.gs). Put the secret in its first line of code.
+3. Choose **Deploy > New deployment > Web app**, with **Execute as: Me** and **Who has access: Anyone**. Google asks you to allow the script to send email.
+4. Copy the web app's URL into `MAIL_URL` in Render.
 
 - Each AI request, including the weekly run, is paid by the person it is for. Without a key it stops. The keys in the environment work only for the owner.
 - Saved keys are encrypted with `KEYS_SECRET`. If you deployed before it existed, sync the Blueprint or add it to terry-web yourself, as a long random text. If it changes, everyone has to paste their keys again.
-- Terry sends no email. If someone forgets their password, run `npm run reset-password -- person@example.com` with your `MONGODB_URI` in `.env`.
+- Limits: 50 sign-up codes a day, 10 codes and 3 new accounts a day from one network, 5 codes a day for one address.
+- The terms are in `web/src/terms.js`. Raise `VERSION` after a change, and everyone is asked again.
+- If email doesn't work, `npm run reset-password -- person@example.com` sets a new password, with your `MONGODB_URI` in `.env`.
+
+## Fields and voices
+
+Everyone picks a field at sign-up and can change it in **Settings**. `server/fields.js` holds the ready fields: where to look for papers, the search words, what counts as relevant, and the topics for Trends. To add one, add an entry there. Someone can also describe a field in their own words, and an AI sets up the same things with their key (`ai/terry_ai/fields.py`). Terry reads arXiv, bioRxiv, medRxiv and Hugging Face, so fields such as history or law bring few papers.
+
+People also describe how they talk, or paste a sample, and their scripts follow it. The owner's voice is built in (`ai/terry_ai/style/owner/`) and used only for the owner.
 
 ## How it works
 

@@ -1,13 +1,13 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { patch, post, useData } from './api.js'
 import { leave } from './motion.js'
-import { AREAS, attempt, Band, Close, day, Dialog, Dot, Loading, PARTS, Parts, Problem, Rate, spike, STATUS, Terry, toast, Typed } from './ui.jsx'
+import { attempt, Band, Close, day, Dialog, Dot, Loading, PARTS, Parts, Problem, Rate, spike, STATUS, Terry, toast, Typed } from './ui.jsx'
 
 const MAX_COMPARE = 3
 
 export default function Papers({ version, onOpen, onSettings }) {
   const [week, setWeek] = useState('')
-  const [area, setArea] = useState('all')
+  const [wanted, setArea] = useState('all')
   const [sort, setSort] = useState('score')
   const [selected, setSelected] = useState([])
   const [side, setSide] = useState(false)
@@ -35,7 +35,10 @@ export default function Papers({ version, onOpen, onSettings }) {
     })
 
   const all = data?.papers ?? []
-  const list = all.filter((p) => area === 'all' || p.area === area)
+  // The parts of the field, as these papers name them. An older run can be from another field.
+  const parts = [...new Map(all.filter((p) => p.part).map((p) => [p.part.name, p.part])).values()].sort((a, b) => a.shape - b.shape)
+  const area = parts.some((p) => p.name === wanted) ? wanted : 'all'
+  const list = all.filter((p) => area === 'all' || p.part?.name === area)
   if (sort === 'mine') list.sort((a, b) => b.rating - a.rating || b.total - a.total)
   const done = runs.data?.filter((r) => r.status === 'done') ?? []
   const change = (id, update) => setData((d) => ({ ...d, papers: d.papers.map((p) => (p.id === id ? { ...p, ...update } : p)) }))
@@ -63,11 +66,14 @@ export default function Papers({ version, onOpen, onSettings }) {
         {!data && !error && <Loading>Opening your papers</Loading>}
         {data?.run && (
           <div className="filters">
-            <div className="chips" role="group" aria-label="Part of the niche">
-              {[['all', 'All'], ...Object.entries(AREAS)].map(([key, name]) => (
-                <button key={key} aria-pressed={area === key} onClick={() => setArea(key)}>
-                  {key !== 'all' && <Dot area={key} />}
-                  {name}
+            <div className="chips" role="group" aria-label="Part of the field">
+              <button aria-pressed={area === 'all'} onClick={() => setArea('all')}>
+                All
+              </button>
+              {parts.map((part) => (
+                <button key={part.name} aria-pressed={area === part.name} onClick={() => setArea(part.name)}>
+                  <Dot part={part} />
+                  {part.name}
                 </button>
               ))}
             </div>
@@ -96,9 +102,9 @@ export default function Papers({ version, onOpen, onSettings }) {
             <div className="body">
               <p>{p.brief}</p>
               <p className="tags">
-                <Dot area={p.area} />
+                <Dot part={p.part} />
                 {p.rising && <b className="rising">Rising again. </b>}
-                {[AREAS[p.area], ...p.tags].filter(Boolean).join(', ')}. Preprint.
+                {[p.part?.name, ...p.tags].filter(Boolean).join(', ')}. Preprint.
               </p>
             </div>
             <div className="acts">
@@ -121,7 +127,7 @@ export default function Papers({ version, onOpen, onSettings }) {
         ))}
         {data?.run && !list.length && (
           <p className="empty">
-            {all.length ? 'No papers in this part of the niche. Choose All to see the full list.' : 'This run found no new papers in your niche.'}
+            This run found no new papers in your field.
           </p>
         )}
       </div>
@@ -197,7 +203,7 @@ function RunState({ loaded, run, onStart }) {
   return null
 }
 
-/** The scores drawn as nerve spikes: the taller the spike, the higher the score. How it is drawn shows the part of the niche. */
+/** The scores drawn as nerve spikes: the taller the spike, the higher the score. How it is drawn shows the part of the field. */
 function Trace({ papers, area, onOpen }) {
   const ref = useRef()
   const [{ width, height }, setSize] = useState({ width: 0, height: 0 })
@@ -229,7 +235,7 @@ function Trace({ papers, area, onOpen }) {
               return (
                 <g
                   key={p.id}
-                  className={`hit a-${p.area} ${area === 'all' || p.area === area ? '' : 'dim'}`}
+                  className={`hit part-${p.part?.shape} ${area === 'all' || p.part?.name === area ? '' : 'dim'}`}
                   role="button"
                   tabIndex="0"
                   aria-label={`Score ${p.total}: ${p.title}`}

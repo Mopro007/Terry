@@ -23,6 +23,9 @@ export const config = {
   setupCode: env.SETUP_CODE || '',
   // Encrypts people's AI keys. Without it, Terry runs but refuses to store keys.
   keysSecret: env.KEYS_SECRET || (production ? '' : 'local-development-only'),
+  // Emails go through the owner's Google Apps Script, see scripts/mail.gs. Without it nobody new can sign up.
+  mailUrl: env.MAIL_URL || '',
+  mailSecret: env.MAIL_SECRET || '',
 }
 
 export function checkConfig() {
@@ -52,4 +55,6 @@ export const BRIEF_MODELS = [
   { id: 'gpt-6-luna', name: 'GPT-6 Luna', provider: 'openai' },
 ]
 export const providerOf = (id) => [...MODELS, ...BRIEF_MODELS].find((m) => m.id === id)?.provider
+/** Old bills can name a model that is no longer in the lists. */
+export const MODEL_PREFIX = { claude: 'claude-', gemini: 'gemini-', openai: 'gpt-' }
 export const modelName = (id) => [...MODELS, ...BRIEF_MODELS].find((m) => m.id === id)?.name ?? id

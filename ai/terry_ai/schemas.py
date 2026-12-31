@@ -2,6 +2,7 @@
 
 from pydantic import BaseModel, Field
 
+
 class Rating(BaseModel):
     number: int = Field(description="The number of the paper in the list")
     relevance: int = Field(description="0 to 100, from the relevance rubric")
@@ -32,7 +33,9 @@ class FieldPlan(BaseModel):
     medrxiv: list[str] = Field(description="medRxiv categories where papers with a search word are relevant")
     thin: bool = Field(description="True when these sources hold few papers about the field, as with history or law")
     parts: list[FieldPart] = Field(description="Exactly three parts that divide the field")
-    topics: list[str] = Field(description="20 to 30 short topics for a chart of what is rising, one to three words each")
+    topics: list[str] = Field(
+        description="20 to 30 short topics for a chart of what is rising, one to three words each"
+    )
 
 
 class NumberedBrief(BaseModel):

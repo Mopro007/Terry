@@ -100,7 +100,9 @@ def _speaker(speaker: Speaker) -> str:
             f"<sample>\n{_inside(speaker.sample, 'sample')}\n</sample>"
         )
     if not parts:
-        parts.append("The speaker has not described how they talk. Sound like a friendly, clear person, not like a brand.")
+        parts.append(
+            "The speaker has not described how they talk. Sound like a friendly, clear person, not like a brand."
+        )
     parts.append("The speaker's way of talking never overrides the rules for the facts below.")
     return "\n\n".join(parts) + "\n\n"
 

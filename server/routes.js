@@ -1,20 +1,24 @@
-import crypto from 'node:crypto'
 import express from 'express'
 import mongoose from 'mongoose'
 import * as ai from './ai.js'
 import * as animations from './animations.js'
+import { accountView, deleteAccount } from './account.js'
 import * as auth from './auth.js'
+import { sendCode, useCode, validEmail } from './codes.js'
 import { BRIEF_MODELS, config, modelName, MODELS, providerOf } from './config.js'
-import { Chat, Event, Paper, PERSONAL, Run, Score, Script, Settings, User } from './db.js'
+import { Chat, Event, Paper, PERSONAL, Run, Score, Script, Session, Settings, User } from './db.js'
 import { HttpError } from './errors.js'
 import { fieldKey, FIELDS, fieldOf, FIRST_FIELD, MAX_FIELD, OWN_FIELD, ownField, partOf, ratedIn } from './fields.js'
 import { checkFormat, keyEndings, PROVIDERS, removeKey, saveKey } from './keys.js'
+import { hashed, mailReady } from './mail.js'
+import { requireReady, stepOf } from './onboarding.js'
 import { pagePicture } from './pictures.js'
 import { checkAi, currentWeights, finishedRuns, isChecking, removeSamples, restartRun, SOURCE_NAMES, startFirstRun, startRun } from './runs.js'
 import { validRunTime } from './schedule.js'
 import { defaultWeights, MIN_RELEVANCE, total } from './scoring.js'
 import * as scripts from './scripts.js'
 import { HOME, readStyle, STYLES } from './styles.js'
+import { VERSION } from '../web/src/terms.js'
 
 export const api = express.Router()
 api.use(auth.sameOrigin)
@@ -34,7 +38,7 @@ api.param('id', (_req, _res, next, id) => next(mongoose.isObjectIdOrHexString(id
 const STATUS_LIFE = 60_000
 async function session(user) {
   const { sample } = await ai.access(user._id)
-  return { user: { email: user.email, owner: user.owner }, ai: { sample, checking: user.owner && isChecking() } }
+  return { user: { email: user.email, owner: user.owner }, step: await stepOf(user), ai: { sample, checking: user.owner && isChecking() } }
 }
 
 api.get('/session', async (req, res) => {
@@ -45,7 +49,7 @@ api.get('/session', async (req, res) => {
     return res.json(await session(user))
   }
   const needsSetup = !(await User.exists({}))
-  res.json({ user: null, needsSetup, needsCode: needsSetup && Boolean(config.setupCode) })
+  res.json({ user: null, needsSetup, needsCode: needsSetup && Boolean(config.setupCode), signup: mailReady() })
 })
 
 api.post('/setup', async (req, res) => {
@@ -63,18 +67,48 @@ api.post('/setup', async (req, res) => {
   res.status(201).json(await session(user))
 })
 
-/** Everybody after the owner needs the owner's invite link. */
+/** Everybody after the owner: a code by email, then the account. The answer never says who has an account already. */
+api.post('/signup/code', async (req, res) => {
+  const email = validEmail(req.body.email)
+  if (!(await User.exists({ owner: true }))) throw new HttpError(403, 'Terry is not set up yet.')
+  await sendCode('signup', email, req.ip, Boolean(await User.exists({ email })))
+  res.status(204).end()
+})
+
+const PEOPLE_PER_IP = 3 // new accounts a day
 api.post('/signup', async (req, res) => {
-  const { email, password, invite } = req.body
-  auth.checkAttempts(req.ip)
-  const owner = await User.findOne({ owner: true }).lean()
-  if (!owner?.invite || typeof invite !== 'string' || !auth.same(invite, owner.invite)) {
-    auth.countFailure(req.ip)
-    throw new HttpError(403, 'This invite link no longer works. Ask for a new one.')
+  const email = validEmail(req.body.email)
+  auth.validPassword(req.body.password) // before the code, because a code works once
+  const ip = hashed(req.ip)
+  if ((await User.countDocuments({ signupIp: ip, createdAt: { $gt: new Date(Date.now() - 86_400_000) } })) >= PEOPLE_PER_IP) {
+    throw new HttpError(429, 'Too many new accounts came from your network today. Please try again tomorrow.')
   }
-  const user = await createUser(req, { email, password, owner: false }, 'This email already has an account. Please sign in.')
+  await useCode('signup', email, req.body.code)
+  const user = await createUser(req, { email, password: req.body.password, owner: false, signupIp: ip }, 'This email already has an account. Please sign in.')
   await auth.signIn(res, user)
   res.status(201).json(await session(user))
+})
+
+/** The same answer for every address. The email goes out in the background, so its time gives nothing away either. */
+api.post('/password/code', async (req, res) => {
+  const email = validEmail(req.body.email)
+  if (!mailReady()) throw new HttpError(503, 'Terry can’t send emails yet. Please try again another day.')
+  if ((await auth.currentUser(req))?.email === email) await sendCode('password', email, null)
+  else if (await User.exists({ email })) sendCode('password', email, req.ip).catch((error) => console.warn('Password code:', error.message))
+  res.status(204).end()
+})
+
+/** Signs out every device, then signs in this one. */
+api.post('/password', async (req, res) => {
+  const email = validEmail(req.body.email)
+  auth.validPassword(req.body.password)
+  await useCode('password', email, req.body.code)
+  const user = await User.findOneAndUpdate({ email }, { passwordHash: await auth.hashPassword(req.body.password) }, { returnDocument: 'after' })
+  if (!user) throw new HttpError(400, 'This code is wrong or too old. Check it, or ask for a new one.')
+  await Session.deleteMany({ userId: user._id })
+  auth.forgetFailures(req.ip)
+  await auth.signIn(res, user)
+  res.json(await session(user))
 })
 
 function timezoneOf(value) {
@@ -85,15 +119,14 @@ function timezoneOf(value) {
   }
 }
 
-/** A new account starts with its own settings and a first run: examples, or real papers if there is a key. */
-async function createUser(req, { email, password, owner }, taken) {
-  if (typeof email !== 'string' || !/^\S+@\S+\.\S+$/.test(email) || email.length > 200) throw new HttpError(400, 'Enter an email address.')
+/** The owner starts with a first run: examples, or real papers if there is a key. Everybody else gets it after the last step. */
+async function createUser(req, { email, password, owner, signupIp }, taken) {
   auth.validPassword(password)
-  const user = await User.create({ email, owner, passwordHash: await auth.hashPassword(password) }).catch((error) => {
+  const user = await User.create({ email: validEmail(email), owner, signupIp, passwordHash: await auth.hashPassword(password) }).catch((error) => {
     throw error.code === 11000 ? new HttpError(409, taken) : error
   })
   await Settings.create({ userId: user._id, timezone: req.body.timezone && timezoneOf(req.body.timezone) })
-  await startRun(user._id, 'first')
+  if (owner) await startRun(user._id, 'first')
   return user
 }
 
@@ -116,6 +149,132 @@ api.post('/logout', async (req, res) => {
 })
 
 api.use(auth.requireUser)
+
+// Everything down to the gate also works while someone is still setting up their account.
+
+// ---------- AI keys ----------
+
+api.get('/settings', async (req, res) => res.json(await settingsView(req.user._id)))
+
+const providerIn = (req) => oneOf(req.params.provider, Object.keys(PROVIDERS), 'Unknown provider.')
+/** The model for each kind of work when a person has only this key. */
+const SONNET_FOR = { chatModel: 'claude-sonnet-5-6', animationModel: 'claude-sonnet-5-6' }
+const all = (model) => ({ scriptModel: model, reviewModel: model, chatModel: model, animationModel: model })
+const STANDARD = { claude: { ...all('claude-opus-5-6'), ...SONNET_FOR }, gemini: all('gemini-4-hydrogen'), openai: all('gpt-6.2-sol') }
+
+api.put('/keys/:provider', async (req, res) => {
+  const userId = req.user._id
+  const provider = providerIn(req)
+  const key = checkFormat(req.body.key)
+  await ai.send('/check-key', { provider, key }, 60_000)
+  await saveKey(userId, provider, key)
+  const has = await ai.access(userId)
+  if (has.known) {
+    // Work whose model has no key could not be done, so this provider takes it over. Working choices stay.
+    const settings = await Settings.findOne({ userId }).lean()
+    const stuck = Object.entries(STANDARD[provider]).filter(([job]) => !has[providerOf(settings[job])])
+    await Settings.updateOne({ userId }, { $set: Object.fromEntries(stuck) })
+  }
+  await removeSamples(userId)
+  res.json(await settingsView(userId))
+})
+
+api.delete('/keys/:provider', async (req, res) => {
+  await removeKey(req.user._id, providerIn(req))
+  res.json(await settingsView(req.user._id))
+})
+
+// ---------- field and voice ----------
+
+/** `{ id }` for a ready field, or `{ id: 'own', description }`. The person's own AI key pays for setting that up. */
+api.put('/field', async (req, res) => {
+  const userId = req.user._id
+  const settings = await Settings.findOne({ userId }).lean()
+  let field
+  if (req.body.id === OWN_FIELD) {
+    const description = text(req.body.description, MAX_FIELD, `Describe your field in up to ${MAX_FIELD} characters.`)
+    if (settings.field?.description === description) field = settings.field
+    else {
+      if ((await ai.access(userId)).sample) throw new HttpError(400, ai.NO_KEY)
+      await ai.checkLimit(userId)
+      field = ownField(description, await ai.ask(userId, '/field', { description, model: settings.briefModel }))
+    }
+  } else {
+    field = FIELDS.find((f) => f.id === req.body.id)
+    if (!field) throw new HttpError(400, 'Choose a field from the list, or describe your own.')
+  }
+  const update = { field: field.id === OWN_FIELD ? field : { id: field.id } }
+  if (fieldKey(field) === fieldKey(fieldOf(settings))) await Settings.updateOne({ userId }, update) // keeps their own search words
+  else {
+    await Settings.updateOne({ userId }, { ...update, keywords: field.keywords, rubric: field.rubric })
+    await restartRun(userId)
+  }
+  res.json(await settingsView(userId))
+})
+
+const MAX_VOICE = 1500
+const MAX_SAMPLE = 5000
+
+/** How the person talks, for their scripts. Two empty texts mean a plain voice, or the built-in one for the owner. */
+api.put('/voice', async (req, res) => {
+  const read = (value, max, name) => {
+    if (typeof (value ?? '') !== 'string' || (value ?? '').length > max) throw new HttpError(400, `${name} can have up to ${max.toLocaleString('en')} characters.`)
+    return (value ?? '').trim()
+  }
+  const voice = { about: read(req.body.about, MAX_VOICE, 'The description'), sample: read(req.body.sample, MAX_SAMPLE, 'The sample') }
+  await Settings.updateOne({ userId: req.user._id }, { voice })
+  res.json(await settingsView(req.user._id))
+})
+
+// ---------- terms ----------
+
+/** The last step. The first look for papers starts here, because everything it needs is known now. */
+api.post('/terms', async (req, res) => {
+  if (req.body.version !== VERSION) throw new HttpError(409, 'The terms have changed. Reload the page to read them.')
+  const before = await stepOf(req.user)
+  if (before && before !== 'terms') throw new HttpError(409, 'Finish the earlier steps first.')
+  const user = await User.findByIdAndUpdate(req.user._id, { terms: { version: VERSION, at: new Date() } }, { returnDocument: 'after' }).lean()
+  await startFirstRun(user._id)
+  res.json(await session(user))
+})
+
+// ---------- account ----------
+
+api.get('/account', async (req, res) => res.json(await accountView(req.user)))
+
+api.delete('/account', async (req, res) => {
+  auth.checkAttempts(req.ip)
+  if (req.user.owner) throw new HttpError(403, 'The owner’s account can’t be deleted here, because Terry belongs to it.')
+  if (typeof req.body.password !== 'string' || !(await auth.checkPassword(req.body.password.slice(0, 200), req.user.passwordHash))) {
+    auth.countFailure(req.ip)
+    throw new HttpError(403, 'That password is not right.')
+  }
+  await deleteAccount(req.user._id)
+  await auth.signOut(req, res)
+  res.status(204).end()
+})
+
+/** What someone says they have left with a provider today. Terry counts down from it. */
+api.put('/account/credit/:provider', async (req, res) => {
+  const provider = providerIn(req)
+  const { amount } = req.body
+  if (amount !== null && (!Number.isFinite(amount) || amount < 0 || amount > 100_000)) throw new HttpError(400, 'Enter the credit in dollars, such as 20.')
+  await Settings.updateOne({ userId: req.user._id }, amount === null ? { $unset: { [`credits.${provider}`]: 1 } } : { $set: { [`credits.${provider}`]: { amount, at: new Date() } } })
+  res.json(await accountView(req.user))
+})
+
+// ---------- export ----------
+
+api.get('/export', async (req, res) => {
+  const data = { exportedAt: new Date() }
+  for (const [name, model] of Object.entries(PERSONAL)) data[name.toLowerCase()] = await model.find({ userId: req.user._id }, '-userId -__v').lean()
+  data.papers = await Paper.find({ _id: { $in: data.score.map((s) => s.paper) } }, '-__v').lean()
+  res.attachment(`terry-${new Date().toISOString().slice(0, 10)}.json`).json(data)
+})
+
+// ---------- the gate ----------
+
+api.use(requireReady)
 
 // ---------- papers ----------
 
@@ -453,8 +612,6 @@ async function settingsView(userId) {
   }
 }
 
-api.get('/settings', async (req, res) => res.json(await settingsView(req.user._id)))
-
 const CHECKS = {
   runDay: (v) => oneOf(v, [0, 1, 2, 3, 4, 5, 6], 'Choose a day.'),
   runTime: (v) => {
@@ -493,107 +650,6 @@ api.put('/settings', async (req, res) => {
   const update = Object.fromEntries(Object.entries(req.body).filter(([k]) => k in CHECKS).map(([k, v]) => [k, CHECKS[k](v)]))
   await Settings.updateOne({ userId: req.user._id }, { $set: update })
   res.json(await settingsView(req.user._id))
-})
-
-// ---------- field and voice ----------
-
-/** `{ id }` for a ready field, or `{ id: 'own', description }`. The person's own AI key pays for setting that up. */
-api.put('/field', async (req, res) => {
-  const userId = req.user._id
-  const settings = await Settings.findOne({ userId }).lean()
-  let field
-  if (req.body.id === OWN_FIELD) {
-    const description = text(req.body.description, MAX_FIELD, `Describe your field in up to ${MAX_FIELD} characters.`)
-    if (settings.field?.description === description) field = settings.field
-    else {
-      if ((await ai.access(userId)).sample) throw new HttpError(400, ai.NO_KEY)
-      await ai.checkLimit(userId)
-      field = ownField(description, await ai.ask(userId, '/field', { description, model: settings.briefModel }))
-    }
-  } else {
-    field = FIELDS.find((f) => f.id === req.body.id)
-    if (!field) throw new HttpError(400, 'Choose a field from the list, or describe your own.')
-  }
-  const changed = !settings.field || fieldKey(field) !== fieldKey(fieldOf(settings))
-  if (changed) {
-    await Settings.updateOne({ userId }, { field: field.id === OWN_FIELD ? field : { id: field.id }, keywords: field.keywords, rubric: field.rubric })
-    await restartRun(userId)
-  }
-  res.json(await settingsView(userId))
-})
-
-export const MAX_VOICE = 1500
-export const MAX_SAMPLE = 5000
-
-/** How the person talks, for their scripts. Two empty texts mean a plain voice, or the built-in one for the owner. */
-api.put('/voice', async (req, res) => {
-  const read = (value, max, name) => {
-    if (typeof (value ?? '') !== 'string' || (value ?? '').length > max) throw new HttpError(400, `${name} can have up to ${max.toLocaleString('en')} characters.`)
-    return (value ?? '').trim()
-  }
-  const voice = { about: read(req.body.about, MAX_VOICE, 'The description'), sample: read(req.body.sample, MAX_SAMPLE, 'The sample') }
-  await Settings.updateOne({ userId: req.user._id }, { voice })
-  res.json(await settingsView(req.user._id))
-})
-
-// ---------- AI keys ----------
-
-const providerIn = (req) => oneOf(req.params.provider, Object.keys(PROVIDERS), 'Unknown provider.')
-/** The model for each kind of work when a person has only this key. */
-const SONNET_FOR = { chatModel: 'claude-sonnet-5-6', animationModel: 'claude-sonnet-5-6' }
-const all = (model) => ({ scriptModel: model, reviewModel: model, chatModel: model, animationModel: model })
-const STANDARD = { claude: { ...all('claude-opus-5-6'), ...SONNET_FOR }, gemini: all('gemini-4-hydrogen'), openai: all('gpt-6.2-sol') }
-
-api.put('/keys/:provider', async (req, res) => {
-  const userId = req.user._id
-  const provider = providerIn(req)
-  const key = checkFormat(req.body.key)
-  await ai.send('/check-key', { provider, key }, 60_000)
-  await saveKey(userId, provider, key)
-  const has = await ai.access(userId)
-  if (has.known) {
-    // Work whose model has no key could not be done, so this provider takes it over. Working choices stay.
-    const settings = await Settings.findOne({ userId }).lean()
-    const stuck = Object.entries(STANDARD[provider]).filter(([job]) => !has[providerOf(settings[job])])
-    await Settings.updateOne({ userId }, { $set: Object.fromEntries(stuck) })
-  }
-  await removeSamples(userId)
-  res.json(await settingsView(userId))
-})
-
-api.delete('/keys/:provider', async (req, res) => {
-  await removeKey(req.user._id, providerIn(req))
-  res.json(await settingsView(req.user._id))
-})
-
-// ---------- invite people ----------
-
-const ownerOnly = (req, _res, next) => next(req.user.owner ? undefined : new HttpError(403, 'Only the owner of this Terry can do that.'))
-async function inviteView(res) {
-  const [owner, people] = await Promise.all([User.findOne({ owner: true }).lean(), User.countDocuments({ owner: { $ne: true } })])
-  res.json({ code: owner.invite ?? null, people })
-}
-
-api.get('/invite', ownerOnly, (_req, res) => inviteView(res))
-
-/** A new link. The old one stops working. */
-api.post('/invite', ownerOnly, async (req, res) => {
-  await User.updateOne({ _id: req.user._id }, { invite: crypto.randomBytes(16).toString('base64url') })
-  await inviteView(res)
-})
-
-api.delete('/invite', ownerOnly, async (req, res) => {
-  await User.updateOne({ _id: req.user._id }, { $unset: { invite: 1 } })
-  await inviteView(res)
-})
-
-// ---------- export ----------
-
-api.get('/export', async (req, res) => {
-  const data = { exportedAt: new Date() }
-  for (const [name, model] of Object.entries(PERSONAL)) data[name.toLowerCase()] = await model.find({ userId: req.user._id }, '-userId -__v').lean()
-  data.papers = await Paper.find({ _id: { $in: data.score.map((s) => s.paper) } }, '-__v').lean()
-  res.attachment(`terry-${new Date().toISOString().slice(0, 10)}.json`).json(data)
 })
 
 api.use((_req, _res, next) => next(new HttpError(404, 'Not found.')))

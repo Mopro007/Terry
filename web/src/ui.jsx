@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { leave, useTyped } from './motion.js'
 
-export const AREAS = { core: 'Brain-inspired AI', bci: 'Brain-computer interfaces', brain_data: 'AI for brain data' }
 export const STATUS = {
   pick: 'Two drafts, pick one', draft: 'Waiting for your review', approved: 'Approved, ready to record', filmed: 'Filmed', posted: 'Posted',
 }
@@ -18,6 +17,7 @@ const ICONS = {
   scripts: 'M13 21h8M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z',
   teleprompter: 'm16 13 5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5M4 6h10a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z',
   trends: 'M16 7h6v6M22 7l-8.5 8.5-5-5L2 17',
+  account: 'M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2M8 7a4 4 0 1 0 8 0 4 4 0 1 0-8 0',
   settings: 'M10 5H3M12 19H3M14 3v4M16 17v4M21 12h-9M21 19h-5M21 5h-7M8 10v4M8 12H3',
   close: 'M18 6 6 18M6 6l12 12',
   minus: 'M5 12h14',
@@ -259,7 +259,8 @@ export const Parts = ({ parts, weights }) => (
   </dl>
 )
 
-export const Dot = ({ area }) => <i className={`dot a-${area}`} aria-hidden="true" />
+/** The shape shows the part of the field: filled, outline or dotted, and a short line for everything else. */
+export const Dot = ({ part }) => <i className={`dot part-${part?.shape}`} aria-hidden="true" />
 
 export async function copy(text) {
   try {

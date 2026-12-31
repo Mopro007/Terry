@@ -7,8 +7,8 @@ from . import prompts, sample, sources
 from .checks import check_claims, speaking_seconds, unsourced_numbers, word_count
 from .keys import Keys
 from .papers import Paper, load
-from .providers import ModelError, Usage, generate
 from .prompts import Speaker
+from .providers import ModelError, Usage, generate
 from .schemas import Briefs, Claim, Ratings, Review, Script
 
 log = logging.getLogger(__name__)

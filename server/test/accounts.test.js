@@ -1,4 +1,4 @@
-/** Two people in one Terry: the owner, whose keys are in terry-ai's environment, and Ada, who was invited. */
+/** Two people in one Terry: the owner, whose keys are in terry-ai's environment, and Ada, who signed up. */
 import { MongoMemoryServer } from 'mongodb-memory-server-core'
 import request from 'supertest'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -6,7 +6,7 @@ import { draft, startApp, until } from './helpers.js'
 
 const PASSWORD = 'a long password'
 const ADAS_KEY = 'sk-ant-adas-own-secret-key-1234'
-let t, runs, ada, invite, owner, guest, adasPaper
+let t, runs, ada, owner, guest, adasPaper
 
 beforeAll(async () => {
   t = await startApp()
@@ -53,52 +53,81 @@ async function plan(state) {
 }
 const callsTo = (url) => t.ai.calls.filter((c) => c.url === url)
 
-describe('invite', () => {
-  it('is closed until the owner makes a link', async () => {
-    await ada.post('/api/signup').send({ email: 'ada@example.com', password: PASSWORD }).expect(403)
-    await ada.post('/api/signup').send({ email: 'ada@example.com', password: PASSWORD, invite: { $ne: '' } }).expect(403)
-    invite = (await t.agent.post('/api/invite').expect(200)).body.code
-    expect(invite.length).toBeGreaterThan(20)
-    await ada.post('/api/signup').send({ email: 'ada@example.com', password: PASSWORD, invite: `${invite}x` }).expect(403)
-  })
-  it('lets people in with their own time zone, never as an owner', async () => {
-    const { body } = await ada.post('/api/signup').send({ email: 'Ada@example.com', password: PASSWORD, invite, timezone: 'Europe/London', owner: true }).expect(201)
-    expect(body).toEqual({ user: { email: 'ada@example.com', owner: false }, ai: { sample: true, checking: false } })
+const VERSION = (await import('../../web/src/terms.js')).VERSION
+
+describe('sign-up', () => {
+  it('needs a right code from the email', async () => {
+    for (const email of ['ada', { $ne: '' }, 'a@b.c,d@e.f', undefined]) await ada.post('/api/signup/code').send({ email }).expect(400)
+    await ada.post('/api/signup/code').send({ email: ' Ada@example.com ' }).expect(204)
+    expect(t.ai.mails.at(-1)).toMatchObject({ to: 'ada@example.com', secret: 'mail-secret' })
+    await ada.post('/api/signup/code').send({ email: 'ada@example.com' }).expect(429) // one a minute
+    const form = { email: 'ada@example.com', password: PASSWORD, timezone: 'Europe/London', owner: true, terms: { version: VERSION } }
+    const wrong = t.code() === '000000' ? '000001' : '000000'
+    await ada.post('/api/signup').send({ ...form, code: { $ne: '' } }).expect(400)
+    await ada.post('/api/signup').send({ ...form, code: wrong }).expect(400)
+    await ada.post('/api/signup').send({ ...form, email: 'eve@example.com', code: t.code() }).expect(400)
+    await ada.post('/api/signup').send({ ...form, password: 'short', code: t.code() }).expect(400) // the code still works after this
+    const { body } = await ada.post('/api/signup').send({ ...form, code: t.code() }).expect(201)
+    expect(body).toEqual({ user: { email: 'ada@example.com', owner: false }, step: 'key', ai: { sample: true, checking: false } })
     guest = await t.db.User.findOne({ email: 'ada@example.com' }).lean()
-    expect(guest.owner).toBe(false)
+    expect(guest).toMatchObject({ owner: false, terms: null })
     expect((await ada.get('/api/settings')).body.timezone).toBe('Europe/London')
-    await request(t.app).post('/api/signup').send({ email: 'moe@example.com', password: PASSWORD, invite }).expect(409)
-    const bob = await request(t.app).post('/api/signup').send({ email: 'bob@example.com', password: PASSWORD, invite, timezone: 'Mars/Base' }).expect(201)
-    expect(bob.body.user.owner).toBe(false)
-    await t.db.User.deleteOne({ email: 'bob@example.com' })
-    await t.db.Run.deleteMany({ userId: { $nin: [owner._id, guest._id] } })
+    await request(t.app).post('/api/signup').send({ ...form, code: t.code() }).expect(400) // used
   })
-  it('belongs to the owner', async () => {
-    for (const method of ['get', 'post', 'delete']) await ada[method]('/api/invite').expect(403)
-    expect((await t.agent.get('/api/invite')).body).toEqual({ code: invite, people: 1 })
-    const { code } = (await t.agent.post('/api/invite')).body
-    await request(t.app).post('/api/signup').send({ email: 'eve@example.com', password: PASSWORD, invite }).expect(403)
-    await t.agent.delete('/api/invite').expect(200)
-    await request(t.app).post('/api/signup').send({ email: 'eve@example.com', password: PASSWORD, invite: code }).expect(403)
+  it('stops guessing after five tries, even with the right code', async () => {
+    await request(t.app).post('/api/signup/code').send({ email: 'eve@example.com' }).expect(204)
+    const right = t.code()
+    const wrong = right === '000000' ? '000001' : '000000'
+    const send = (code) => request(t.app).post('/api/signup').send({ email: 'eve@example.com', password: PASSWORD, code })
+    await Promise.all(Array.from({ length: 5 }, () => send(wrong).expect(400)))
+    await send(right).expect(400)
+  })
+  it('tells only the inbox that an address has an account', async () => {
+    await request(t.app).post('/api/signup/code').send({ email: 'moe@example.com' }).expect(204)
+    expect(t.ai.mails.at(-1).subject).toMatch(/already have/)
+    await request(t.app).post('/api/signup').send({ email: 'moe@example.com', password: PASSWORD, code: t.code() }).expect(400)
+    const before = t.ai.mails.length
+    await request(t.app).post('/api/password/code').send({ email: 'nobody@example.com' }).expect(204)
+    expect(t.ai.mails.length).toBe(before)
+  })
+  it('limits codes and new accounts', async () => {
+    await t.db.Code.deleteMany({})
+    for (let i = 0; i < 10; i++) await request(t.app).post('/api/signup/code').send({ email: `p${i}@example.com` }).expect(204)
+    await request(t.app).post('/api/signup/code').send({ email: 'p10@example.com' }).expect(429)
+    await t.db.Code.deleteMany({})
+    for (const n of [1, 2]) await t.join(request.agent(t.app), `new${n}@example.com`, PASSWORD, { timezone: 'Mars/Base' })
+    await request(t.app).post('/api/signup/code').send({ email: 'new3@example.com' }).expect(204)
+    await request(t.app).post('/api/signup').send({ email: 'new3@example.com', password: PASSWORD, code: t.code() }).expect(429)
+    await t.db.Code.deleteMany({})
+    await t.db.Mail.insertMany(Array.from({ length: 50 }, () => ({ kind: 'signup' })))
+    expect((await request(t.app).post('/api/signup/code').send({ email: 'p11@example.com' }).expect(429)).body.error).toMatch(/tomorrow/)
+    await t.db.Mail.deleteMany({})
+    await t.db.User.deleteMany({ email: /^new/ })
+  })
+  it('lets people try again at once when the email failed', async () => {
+    await t.db.Code.deleteMany({})
+    t.ai.mailWorks = false
+    await request(t.app).post('/api/signup/code').send({ email: 'eve@example.com' }).expect(502)
+    t.ai.mailWorks = true
+    await request(t.app).post('/api/signup/code').send({ email: 'eve@example.com' }).expect(204)
+  })
+})
+
+describe('the steps before Terry opens', () => {
+  it('keeps everything shut without a key, and terms come after it', async () => {
+    for (const url of ['/papers', '/scripts', '/runs', '/trends']) await ada.get(`/api${url}`).expect(403)
+    await ada.post('/api/runs').expect(403)
+    await ada.put('/api/settings').send({ keywords: ['bees'] }).expect(403)
+    await ada.post('/api/terms').send({ version: VERSION }).expect(409)
+    expect(await t.db.Run.countDocuments({ userId: guest._id })).toBe(0)
+  })
+  it('never asks the owner', async () => {
+    expect((await t.agent.get('/api/session')).body.step).toBe(null)
+    await t.agent.get('/api/papers').expect(200)
   })
 })
 
 describe('whose key pays', () => {
-  it('gives an invited person samples, never the owner’s keys', async () => {
-    const run = await runningOf(guest)
-    await decided(run._id)
-    const tasks = await work(run._id)
-    expect((await t.db.Run.findById(run._id)).sample).toBe(true)
-    expect(tasks.map((x) => x.step)).toContain('rate')
-    for (const { keys } of tasks) expect(keys).toEqual({ owner: false })
-    // Example numbers stay out of the shared facts.
-    expect(await t.db.Paper.countDocuments({ hackerNews: 7 })).toBe(0)
-    await ada.post('/api/runs').expect(400)
-    expect((await ada.get('/api/settings')).body.keys).toEqual([
-      { provider: 'claude', name: 'Claude', ending: null, shared: false }, { provider: 'gemini', name: 'Gemini', ending: null, shared: false },
-      { provider: 'openai', name: 'OpenAI', ending: null, shared: false },
-    ])
-  })
   it('uses the owner’s keys for the owner', async () => {
     const run = await runningOf(owner)
     await decided(run._id)
@@ -116,7 +145,22 @@ describe('whose key pays', () => {
     const saved = JSON.stringify(await t.db.AiKey.find().lean())
     for (const place of [text, saved, (await ada.get('/api/export')).text, (await ada.get('/api/session')).text]) expect(place).not.toContain('adas-own')
   })
-  it('replaces the samples with a real run on her own key', async () => {
+  it('opens Terry and starts the first run once she agrees to the current terms', async () => {
+    expect((await ada.get('/api/session')).body.step).toBe('field')
+    await ada.post('/api/terms').send({ version: VERSION }).expect(409)
+    await ada.put('/api/field').send({ id: 'ai-neuro' }).expect(200)
+    expect((await ada.get('/api/session')).body.step).toBe('voice')
+    await ada.put('/api/voice').send({ about: '', sample: '' }).expect(200)
+    expect((await ada.get('/api/session')).body.step).toBe('terms')
+    await ada.get('/api/papers').expect(403)
+    await runs.tick(new Date(Date.now() + 8 * 86_400_000)) // no weekly run before that
+    expect(await runningOf(guest)).toBe(null)
+    await ada.post('/api/terms').send({ version: '2020-01-01' }).expect(409)
+    expect((await ada.post('/api/terms').send({ version: VERSION }).expect(200)).body.step).toBe(null)
+    await ada.post('/api/terms').send({ version: VERSION }).expect(200)
+    expect(await t.db.Run.countDocuments({ userId: guest._id })).toBe(1)
+  })
+  it('does that run on her own key', async () => {
     const run = await runningOf(guest)
     expect(run.trigger).toBe('first')
     await decided(run._id)
@@ -124,6 +168,12 @@ describe('whose key pays', () => {
     expect((await t.db.Run.findById(run._id)).sample).toBe(false)
     for (const { keys } of tasks) expect(keys).toEqual({ claude: ADAS_KEY, owner: false })
     adasPaper = (await ada.get('/api/papers')).body.papers[0].id
+  })
+  it('asks again when the terms change', async () => {
+    await t.db.User.updateOne({ _id: guest._id }, { terms: { version: '2020-01-01' } })
+    expect((await ada.get('/api/session')).body.step).toBe('terms')
+    await ada.get('/api/papers').expect(403)
+    await ada.post('/api/terms').send({ version: VERSION }).expect(200)
   })
   it('sends her key with scripts, reviews, rewrites and chat', async () => {
     t.ai.calls.length = 0
@@ -152,7 +202,7 @@ describe('whose key pays', () => {
     expect(callsTo('/animations').at(-1).body.keys).toEqual({ claude: ADAS_KEY, owner: false })
   })
   it('counts her cost as hers', async () => {
-    expect((await ada.get('/api/settings')).body.spent).toBeCloseTo(0.8 + 0.5) // samples cost nothing in real life; the fake bills them
+    expect((await ada.get('/api/settings')).body.spent).toBeCloseTo(0.8)
     expect((await t.agent.get('/api/settings')).body.spent).toBeCloseTo(0.5)
   })
   it('stops when she removes her key, instead of using another one', async () => {
@@ -162,10 +212,10 @@ describe('whose key pays', () => {
     expect(await work(run._id)).toEqual([])
     expect(await t.db.Run.findById(run._id).lean()).toMatchObject({ status: 'failed', error: expect.stringMatching(/your own AI key/) })
     t.ai.calls.length = 0
-    expect((await plan('failed')).error).toMatch(/your own AI key/)
-    expect(callsTo('/animations')).toEqual([])
-    await ada.post(`/api/papers/${adasPaper}/scripts`).send({ models: ['claude-opus-5-6'] }).expect(400)
-    await ada.post(`/api/papers/${adasPaper}/chat`).send({ question: 'Why?' }).expect(400)
+    expect((await ada.get('/api/session')).body.step).toBe('key')
+    await ada.post('/api/animations').send({ words: [] }).expect(403)
+    await ada.post(`/api/papers/${adasPaper}/scripts`).send({ models: ['claude-opus-5-6'] }).expect(403)
+    await ada.post(`/api/papers/${adasPaper}/chat`).send({ question: 'Why?' }).expect(403)
     expect(t.ai.calls).toEqual([])
     await t.db.User.updateMany({}, { $set: { createdAt: new Date(0) } }, { timestamps: false, overwriteImmutable: true })
     await t.db.Run.updateMany({}, { $set: { createdAt: new Date(1) } }, { timestamps: false, overwriteImmutable: true })
@@ -229,6 +279,50 @@ describe('whose data', () => {
   })
 })
 
+describe('the dashboard', () => {
+  it('counts what she used, and her credit from the moment she typed it in', async () => {
+    const provider = async (name) => (await ada.get('/api/account').expect(200)).body.providers.find((p) => p.provider === name)
+    const { body } = await ada.get('/api/account')
+    expect(body).toMatchObject({ email: 'ada@example.com', owner: false, ready: true, counts: { runs: 1, papers: 2, scripts: 1 } })
+    expect(body.counts.questions).toBeGreaterThan(0)
+    expect(body.spent.total).toBeCloseTo(0.8)
+    expect(body.jobs.map((j) => j.name)).toContain('Write script')
+    expect(await provider('claude')).toMatchObject({ spent: expect.closeTo(0.8), credit: null })
+    for (const amount of [-1, 'x', undefined, { $gt: 0 }]) await ada.put('/api/account/credit/claude').send({ amount }).expect(400)
+    await ada.put('/api/account/credit/other').send({ amount: 1 }).expect(400)
+    await ada.put('/api/account/credit/claude').send({ amount: 5 }).expect(200)
+    expect((await provider('claude')).credit).toMatchObject({ amount: 5, left: 5 })
+    await t.db.Usage.create([{ userId: guest._id, job: 'Chat', model: 'claude-old-model', cost: 1.5 }, { userId: guest._id, job: 'Chat', model: 'gpt-6-luna', cost: 9 }, { userId: owner._id, job: 'Chat', model: 'claude-opus-5-6', cost: 2 }])
+    expect((await provider('claude')).credit.left).toBeCloseTo(3.5)
+    expect((await provider('openai')).spent).toBeCloseTo(9)
+    await ada.put('/api/account/credit/claude').send({ amount: 1 }).expect(200)
+    await t.db.Usage.create({ userId: guest._id, job: 'Chat', model: 'claude-opus-5-6', cost: 3 })
+    expect((await provider('claude')).credit.left).toBe(0)
+    await ada.put('/api/account/credit/claude').send({ amount: null }).expect(200)
+    expect((await provider('claude')).credit).toBe(null)
+    await t.db.Usage.deleteMany({ job: 'Chat', inputTokens: null }) // or she reaches her monthly limit
+  })
+  it('changes the password with an emailed code and signs out the other devices', async () => {
+    await t.db.Code.deleteMany({})
+    const phone = request.agent(t.app)
+    await phone.post('/api/login').send({ email: 'ada@example.com', password: PASSWORD }).expect(200)
+    await ada.post('/api/password/code').send({ email: 'ada@example.com' }).expect(204)
+    await ada.post('/api/password').send({ email: 'moe@example.com', password: 'another password', code: t.code() }).expect(400)
+    await ada.post('/api/password').send({ email: 'ada@example.com', password: 'another password', code: t.code() }).expect(200)
+    await ada.get('/api/account').expect(200)
+    await phone.get('/api/account').expect(401)
+    await phone.post('/api/login').send({ email: 'ada@example.com', password: PASSWORD }).expect(401)
+    await phone.post('/api/login').send({ email: 'ada@example.com', password: 'another password' }).expect(200)
+  })
+  it('sends a code to someone who forgot the password', async () => {
+    await t.db.Code.deleteMany({})
+    const before = t.ai.mails.length
+    await request(t.app).post('/api/password/code').send({ email: 'ada@example.com' }).expect(204)
+    await until(() => t.ai.mails.length > before)
+    expect(t.ai.mails.at(-1).to).toBe('ada@example.com')
+  })
+})
+
 describe('many people at once', () => {
   it('saves a paper once when two runs find it together, and starts at most two scheduled runs', async () => {
     await t.db.Run.deleteMany({})
@@ -242,6 +336,22 @@ describe('many people at once', () => {
     await t.db.User.updateMany({}, { $set: { createdAt: new Date(0) } }, { timestamps: false, overwriteImmutable: true })
     await runs.tick()
     expect(await t.db.Run.countDocuments({ trigger: 'schedule' })).toBe(0)
+  })
+})
+
+describe('deleting an account', () => {
+  it('needs the password, removes everything of that person and nothing else', async () => {
+    await t.agent.delete('/api/account').send({ password: PASSWORD }).expect(403)
+    await ada.delete('/api/account').send({ password: 'wrong' }).expect(403)
+    await t.db.Usage.create({ userId: owner._id, job: 'Chat', cost: 1 })
+    const papersBefore = await t.db.Paper.countDocuments()
+    await ada.delete('/api/account').send({ password: 'another password' }).expect(204)
+    await ada.get('/api/account').expect(401)
+    for (const model of [t.db.AiKey, t.db.Session, ...Object.values(t.db.PERSONAL)]) expect(await model.countDocuments({ userId: guest._id })).toBe(0)
+    expect(await t.db.User.countDocuments({ email: 'ada@example.com' })).toBe(0)
+    expect(await t.db.Usage.countDocuments({ userId: owner._id })).toBeGreaterThan(0)
+    expect(await t.db.Paper.countDocuments()).toBe(papersBefore)
+    await t.agent.get('/api/papers').expect(200)
   })
 })
 

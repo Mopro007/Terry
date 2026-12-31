@@ -104,7 +104,13 @@ def run_tool(name: str, raw: object, express: httpx2.Client, user: str) -> tuple
 
 
 def chat(
-    keys: Keys, user: str, saved: dict, history: list[dict], script: str | None, model: str, web_url: str,
+    keys: Keys,
+    user: str,
+    saved: dict,
+    history: list[dict],
+    script: str | None,
+    model: str,
+    web_url: str,
     speaker: prompts.Speaker,
 ) -> Iterator[dict]:
     """Yield events for the browser: text, tool, proposal, usage and error."""
@@ -121,7 +127,13 @@ def chat(
 
 
 def _claude_loop(
-    keys: Keys, user: str, saved: dict, history: list[dict], script: str | None, model: str, web_url: str,
+    keys: Keys,
+    user: str,
+    saved: dict,
+    history: list[dict],
+    script: str | None,
+    model: str,
+    web_url: str,
     speaker: prompts.Speaker,
 ) -> Iterator[dict]:
     client = claude_client(keys)
@@ -189,7 +201,13 @@ def _claude_loop(
 
 
 def _gemini_loop(
-    keys: Keys, user: str, saved: dict, history: list[dict], script: str | None, model: str, web_url: str,
+    keys: Keys,
+    user: str,
+    saved: dict,
+    history: list[dict],
+    script: str | None,
+    model: str,
+    web_url: str,
     speaker: prompts.Speaker,
 ) -> Iterator[dict]:
     """The same loop in Gemini's format."""
@@ -258,7 +276,13 @@ def _gemini_loop(
 
 
 def _openai_loop(
-    keys: Keys, user: str, saved: dict, history: list[dict], script: str | None, model: str, web_url: str,
+    keys: Keys,
+    user: str,
+    saved: dict,
+    history: list[dict],
+    script: str | None,
+    model: str,
+    web_url: str,
     speaker: prompts.Speaker,
 ) -> Iterator[dict]:
     """The same loop in OpenAI's format."""

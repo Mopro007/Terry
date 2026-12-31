@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router'
 import { patch, post, useData } from './api.js'
 import Chat from './Chat.jsx'
 import Script, { WriteBox } from './Script.jsx'
-import { AREAS, attempt, Close, day, Dialog, Dot, Loading, Problem, Rate, toast, usedParts } from './ui.jsx'
+import { attempt, Close, day, Dialog, Dot, Loading, Problem, Rate, toast, usedParts } from './ui.jsx'
 import WriteDialog from './WriteDialog.jsx'
 
 const PANES = [
@@ -49,8 +49,8 @@ export default function PaperDialog({ id, pane, onPane, onClose }) {
             <div>
               {paper && (
                 <p className="state">
-                  <Dot area={paper.area} />
-                  {AREAS[paper.area] ?? 'Other'}, score {paper.total}
+                  <Dot part={paper.part} />
+                  {paper.part?.name ?? 'Other'}, score {paper.total}
                 </p>
               )}
               <h2>{paper?.title ?? 'Paper'}</h2>
