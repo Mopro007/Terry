@@ -54,7 +54,7 @@ async function run(script) {
 
 describe('account', () => {
   it('lets the first visitor set up Terry, once', async () => {
-    expect((await t.agent.get('/api/session')).body).toEqual({ user: null, needsSetup: true, needsCode: false })
+    expect((await t.agent.get('/api/session')).body).toEqual({ user: null, needsSetup: true, needsCode: false, signup: true })
     await t.agent.post('/api/setup').send({ ...login, password: 'short' }).expect(400)
     await t.agent.get('/api/papers').expect(401)
     const { headers } = await t.agent.post('/api/setup').send(login).expect(201)
