@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Link } from 'react-router'
 import { post, useData } from './api.js'
 import { Hello } from './Login.jsx'
 import { Keys } from './Settings.jsx'
@@ -38,6 +39,7 @@ export default function Onboarding({ session, onDone, onSignOut }) {
         <Screen onDone={onDone} />
         <p className="soft sm links">
           <span>Signed in as {session.user.email}</span>
+          <Link to="/about#report">Report a problem</Link>
           <button className="txt" onClick={signOut}>
             Sign out
           </button>

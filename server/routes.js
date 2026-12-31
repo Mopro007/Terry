@@ -13,6 +13,7 @@ import { checkFormat, keyEndings, PROVIDERS, removeKey, saveKey } from './keys.j
 import { hashed, mailReady } from './mail.js'
 import { requireReady, stepOf } from './onboarding.js'
 import { pagePicture } from './pictures.js'
+import { reports } from './reports.js'
 import { checkAi, currentWeights, finishedRuns, isChecking, removeSamples, restartRun, SOURCE_NAMES, startFirstRun, startRun } from './runs.js'
 import { validRunTime } from './schedule.js'
 import { defaultWeights, MIN_RELEVANCE, total } from './scoring.js'
@@ -271,6 +272,10 @@ api.get('/export', async (req, res) => {
   data.papers = await Paper.find({ _id: { $in: data.score.map((s) => s.paper) } }, '-__v').lean()
   res.attachment(`terry-${new Date().toISOString().slice(0, 10)}.json`).json(data)
 })
+
+// ---------- problem reports ----------
+
+api.use('/reports', reports)
 
 // ---------- the gate ----------
 
