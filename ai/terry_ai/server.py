@@ -36,6 +36,7 @@ class ScriptBody(BaseModel):
     paper: dict
     model: str
     examples: list[str] = []
+    structure: str = ""
 
 
 class RewriteBody(ScriptBody):
@@ -84,12 +85,12 @@ def run(body: RunBody) -> dict:
 
 @app.post("/script", dependencies=[Guard])
 def script(body: ScriptBody) -> dict:
-    return answer(jobs.write_script(body.paper, body.model, body.examples))
+    return answer(jobs.write_script(body.paper, body.model, body.examples, body.structure))
 
 
 @app.post("/rewrite", dependencies=[Guard])
 def rewrite(body: RewriteBody) -> dict:
-    return answer(jobs.rewrite(body.paper, body.model, body.examples, body.spoken, body.instruction))
+    return answer(jobs.rewrite(body.paper, body.model, body.examples, body.spoken, body.instruction, body.structure))
 
 
 @app.post("/review", dependencies=[Guard])

@@ -1,8 +1,10 @@
+import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { patch, post, useData } from './api.js'
 import Chat from './Chat.jsx'
 import Script, { WriteBox } from './Script.jsx'
 import { AREAS, attempt, Close, day, Dialog, Dot, Loading, Problem, Rate, toast, usedParts } from './ui.jsx'
+import WriteDialog from './WriteDialog.jsx'
 
 const PANES = [
   ['brief', 'Brief'],
@@ -15,13 +17,16 @@ export default function PaperDialog({ id, pane, onPane, onClose }) {
   const navigate = useNavigate()
   const { data, error, reload, setData } = useData(`/papers/${id}`, (d) => (busy(d.script) ? 2500 : 0))
   const settings = useData('/settings')
+  const [choosing, setChoosing] = useState(false)
   const paper = data?.paper
   const setScript = (script) => setData((d) => ({ ...d, script }))
   const hide = (key) => (pane === key ? '' : 'hide')
 
-  const write = (models) =>
+  const write = (models, style) =>
     attempt(async () => {
-      setScript(await post(`/papers/${id}/scripts`, { models }))
+      setScript(await post(`/papers/${id}/scripts`, { models, style }))
+      settings.setData((s) => ({ ...s, scriptStyle: style.id, ownStructure: style.structure ?? s.ownStructure }))
+      setChoosing(false)
       onPane('script')
     })
   const rate = (rating) => {
@@ -34,7 +39,7 @@ export default function PaperDialog({ id, pane, onPane, onClose }) {
       toast('Removed from your list')
       onClose()
     })
-  const writeBox = settings.data && <WriteBox settings={settings.data} script={data?.script} busy={busy(data?.script)} onWrite={write} />
+  const writeBox = settings.data && <WriteBox script={data?.script} busy={busy(data?.script)} onStart={() => setChoosing(true)} />
 
   return (
     <Dialog id="pd" label="Paper" onClose={onClose}>
@@ -79,7 +84,7 @@ export default function PaperDialog({ id, pane, onPane, onClose }) {
                   ) : (
                     <p>No script yet. Terry writes one only when you ask.</p>
                   )}
-                  <div className="only-phone">{writeBox}</div>
+                  {writeBox}
                 </div>
               </div>
               <div className={`cwrap ${hide('chat')}`}>
@@ -89,6 +94,7 @@ export default function PaperDialog({ id, pane, onPane, onClose }) {
           )}
         </div>
       </div>
+      {choosing && <WriteDialog settings={settings.data} script={data?.script} onWrite={write} onClose={() => setChoosing(false)} />}
     </Dialog>
   )
 }

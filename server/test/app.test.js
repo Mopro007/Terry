@@ -258,6 +258,30 @@ describe('scripts', () => {
     expect(t.ai.calls.filter((c) => c.url === '/script').map((c) => c.body.examples.length)).toEqual([0, 1])
   })
 
+  it('writes and rewrites in the chosen style, and remembers it', async () => {
+    const sent = (url) => t.ai.calls.filter((c) => c.url === url).map((c) => c.body.structure)
+    const write = (style) => t.agent.post(`/api/papers/${id}/scripts`).send({ models: ['claude-opus-5-6'], style })
+    await write({ id: 'nope' }).expect(400)
+    await write({ id: 'own', structure: ' ' }).expect(400)
+    await write({ id: 'own', structure: 'x'.repeat(2001) }).expect(400)
+    expect((await state()).script).toBe(null)
+
+    await write({ id: 'own', structure: 'Begin with a joke' }).expect(202)
+    const script = await idle()
+    expect(script.style).toBe('Your own structure')
+    await t.agent.post(`/api/scripts/${script.id}/rewrite`).send({ instruction: 'Shorter' }).expect(202)
+    expect((await idle()).style).toBe('Your own structure')
+    expect(sent('/rewrite')).toEqual(['Begin with a joke'])
+
+    await write({ id: 'myth' }).expect(202)
+    expect((await idle()).style).toBe('Myth and fact')
+    await write(undefined).expect(202) // an app that is still open from before this change
+    expect((await idle()).style).toBe('The honest take')
+    expect(sent('/script')).toEqual(['Begin with a joke', expect.stringContaining('assumption that the paper itself questions'), ''])
+    const { scriptStyle, ownStructure, styles } = (await t.agent.get('/api/settings')).body
+    expect({ scriptStyle, ownStructure, count: styles.length }).toEqual({ scriptStyle: 'honest', ownStructure: 'Begin with a joke', count: 6 })
+  })
+
   it('refuses a model without a key', async () => {
     t.ai.status = { sample: false, claude: true, gemini: false }
     await (await import('../ai.js')).readStatus()

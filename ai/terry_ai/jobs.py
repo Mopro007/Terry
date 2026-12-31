@@ -121,25 +121,27 @@ def pack(script: Script, paper: Paper) -> dict:
     }
 
 
-def write_script(saved: dict, model: str, examples: list[str]) -> tuple[dict, list[Usage]]:
+def write_script(saved: dict, model: str, examples: list[str], structure: str = "") -> tuple[dict, list[Usage]]:
     if sample_mode():
         paper = sample.paper(saved)
         return pack(sample.script(saved), paper), []
     paper = load(saved)
     script, usage = generate(
-        "Write script", model, prompts.script_system(examples), prompts.script_prompt(paper), Script
+        "Write script", model, prompts.script_system(examples, structure), prompts.script_prompt(paper), Script
     )
     return pack(script, paper), [usage]
 
 
-def rewrite(saved: dict, model: str, examples: list[str], spoken: str, instruction: str) -> tuple[dict, list[Usage]]:
+def rewrite(
+    saved: dict, model: str, examples: list[str], spoken: str, instruction: str, structure: str = ""
+) -> tuple[dict, list[Usage]]:
     if sample_mode():
         raise ModelError("Rewriting needs an AI key. You can still edit the text yourself.")
     paper = load(saved)
     script, usage = generate(
         "Rewrite script",
         model,
-        prompts.script_system(examples),
+        prompts.script_system(examples, structure),
         prompts.rewrite_prompt(paper, spoken, instruction),
         Script,
     )

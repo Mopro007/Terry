@@ -38,6 +38,31 @@ def test_every_sample_script_passes_its_own_checks(paper):
         assert 130 <= draft["words"] <= 180
 
 
+def test_the_chosen_structure_reaches_the_model(monkeypatch):
+    systems = []
+
+    def fake(job, model, system, prompt, schema):
+        systems.append(system)
+        raise ModelError("stop here")
+
+    monkeypatch.setattr(jobs, "sample_mode", lambda: False)
+    monkeypatch.setattr(
+        jobs, "load", lambda saved: Paper(id="1", title="T", authors=[], abstract="A", text="A", url="")
+    )
+    monkeypatch.setattr(jobs, "generate", fake)
+    body = {
+        "paper": {},
+        "model": "claude-opus-5-6",
+        "structure": "- Begin with a joke",
+        "spoken": "s",
+        "instruction": "i",
+    }
+    client = TestClient(app)
+    for path in ("/script", "/rewrite"):
+        assert client.post(path, json=body, headers=AUTH).status_code == 502
+    assert len(systems) == 2 and all("- Begin with a joke" in s for s in systems)
+
+
 def test_chat_streams_lines():
     body = {
         "paper": sample.candidates()[0],

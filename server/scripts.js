@@ -3,6 +3,7 @@ import * as ai from './ai.js'
 import { MODELS } from './config.js'
 import { Event, Paper, Script, Settings } from './db.js'
 import { HttpError } from './errors.js'
+import { OWN } from './styles.js'
 
 const JOB_LIMIT = 10 * 60_000
 const MAX_VERSIONS = 30
@@ -62,9 +63,9 @@ function background(script, work) {
   return script
 }
 
-const fresh = (draft, model, sample) => ({
+const fresh = (draft, model, sample, style) => ({
   hook: draft.hook, body: draft.body, claims: draft.claims, unsourcedNumbers: draft.unsourcedNumbers,
-  pronunciations: draft.pronunciations, captions: draft.captions, fullText: draft.fullText, model, sample: Boolean(sample),
+  pronunciations: draft.pronunciations, captions: draft.captions, fullText: draft.fullText, model, style, sample: Boolean(sample),
 })
 const keepOld = (script) =>
   script.hook ? { $push: { versions: { $each: [{ hook: script.hook, body: script.body, model: script.model, at: new Date() }], $slice: -MAX_VERSIONS } } } : {}
@@ -79,15 +80,16 @@ async function review(userId, paper, draft, save) {
   await save({ review: { ...result, model: reviewModel, at: new Date() }, job: null })
 }
 
-export async function write(userId, paperId, models) {
+export async function write(userId, paperId, models, style) {
   models.forEach(checkModel)
   const paper = await Paper.findById(paperId).lean()
+  await Settings.updateOne({ userId }, { scriptStyle: style.id, ...(style.id === OWN && { ownStructure: style.structure }) })
   const script = await claim(userId, paperId, models.length > 1 ? 'compare' : 'write')
   return background(script, async (save) => {
-    const body = { paper: forPython(paper), examples: await examples(userId, paperId) }
+    const body = { paper: forPython(paper), examples: await examples(userId, paperId), structure: style.structure }
     const settled = await Promise.allSettled(models.map((model) => ai.ask(userId, '/script', { ...body, model })))
     const { sample } = ai.lastStatus()
-    const drafts = settled.flatMap((s, i) => (s.status === 'fulfilled' ? [{ ...fresh(s.value, models[i], sample) }] : []))
+    const drafts = settled.flatMap((s, i) => (s.status === 'fulfilled' ? [{ ...fresh(s.value, models[i], sample, style) }] : []))
     if (!drafts.length) throw settled[0].reason
     if (drafts.length > 1) {
       if (Math.random() < 0.5) drafts.reverse()
@@ -108,8 +110,9 @@ export async function rewrite(userId, script, instruction) {
   return background(claimed, async (save) => {
     const draft = await ai.ask(userId, '/rewrite', {
       paper: forPython(paper), model, examples: await examples(userId, script.paper), spoken: spoken(claimed), instruction,
+      structure: claimed.style?.structure ?? '',
     })
-    await save({ ...fresh(draft, model, ai.lastStatus().sample), status: 'draft', review: null, note: '', ...keepOld(claimed) })
+    await save({ ...fresh(draft, model, ai.lastStatus().sample, claimed.style), status: 'draft', review: null, note: '', ...keepOld(claimed) })
     await review(userId, paper, draft, save)
   })
 }
