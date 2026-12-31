@@ -37,16 +37,16 @@ export const spike = (x, base, peak, half) => {
   const at = (dx, y) => `${(x + dx * half).toFixed(1)} ${y.toFixed(1)}`
   return `M${at(-1, base)}C${at(-0.6, base)} ${at(-0.4, base - h * 0.03)} ${at(-0.28, base - h * 0.14)}C${at(-0.16, base - h * 0.3)} ${at(-0.1, peak)} ${at(0, peak)}C${at(0.12, peak)} ${at(0.14, base + h * 0.13)} ${at(0.32, base + h * 0.13)}C${at(0.5, base + h * 0.13)} ${at(0.6, base)} ${at(1, base)}`
 }
-/** Terry's mark is that same spike. */
-/** Terry's face: level eyes behind tilted glasses. The app icon is the same drawing. */
+/** Terry reading: glasses looking down into an open book. The app icon is the full drawing. */
 export const Mark = () => (
   <svg className="mark" viewBox="0 0 24 24" aria-hidden="true">
-    <g transform="rotate(-8 12 12)">
-      <circle cx="6.5" cy="12" r="4.5" />
-      <circle cx="17.5" cy="12" r="4.5" />
-      <path d="M11 11.4q1-.8 2 0" />
+    <g transform="rotate(-6 12 7.5)">
+      <circle cx="6.9" cy="7.5" r="4" />
+      <circle cx="17.1" cy="7.5" r="4" />
+      <path d="M10.9 6.9q1.1-.8 2.2 0" />
     </g>
-    <path d="M7 12.4v.2M17.8 11.4v.2" strokeWidth="3.2" />
+    <path d="M7.1 9v.2M17 8v.2" strokeWidth="2.6" />
+    <path d="M12 16.4C9.5 14.9 6 14.5 3 14.8V20C6 19.7 9.5 20 12 21.5C14.5 20 18 19.7 21 20V14.8C18 14.5 14.5 14.9 12 16.4Z" fill="currentColor" strokeWidth="1" />
   </svg>
 )
 
