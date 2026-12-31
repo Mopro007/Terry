@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
-import { Navigate, NavLink, Route, Routes, useSearchParams } from 'react-router'
+import { Navigate, NavLink, Route, Routes, useLocation, useSearchParams } from 'react-router'
 import { get } from './api.js'
 import { dropDraft } from './edit/draft.js'
 import Login from './Login.jsx'
@@ -10,7 +10,8 @@ import Scripts from './Scripts.jsx'
 import Settings from './Settings.jsx'
 import Teleprompter from './Teleprompter.jsx'
 import Trends from './Trends.jsx'
-import { Icon, Mark, Toast } from './ui.jsx'
+import { leave } from './motion.js'
+import { Icon, Loading, Terry as Face, Toast } from './ui.jsx'
 
 const RecordTest = lazy(() => import('./RecordTest.jsx'))
 const TABS = [
@@ -80,7 +81,13 @@ function Terry() {
     return () => clearTimeout(timer)
   }, [unsure, session, load])
 
-  if (!session) return <main className="wrap">{slow && <p role="status">Terry is waking up. This can take a minute.</p>}</main>
+  if (!session) {
+    return (
+      <main className="wait">
+        <Loading>{slow ? 'Terry is waking up. This can take a minute.' : 'Opening Terry'}</Loading>
+      </main>
+    )
+  }
   if (session.offline) return <Offline onRetry={load} />
   if (!session.user) return <Login session={session} onDone={load} />
   return (
@@ -108,14 +115,16 @@ function Offline({ onRetry }) {
 
 function SignedIn({ session, onChange, onSignOut }) {
   const [params, setParams] = useSearchParams()
+  const { pathname } = useLocation()
   const [version, setVersion] = useState(0) // grows when a dialog may have changed the page below
   const paper = params.get('paper')
   const settings = params.has('settings')
   const open = (next) => setParams(next, { preventScrollReset: true })
-  const close = () => {
-    setParams({}, { replace: true, preventScrollReset: true })
-    setVersion((v) => v + 1)
-  }
+  const close = () =>
+    leave(() => {
+      setParams({}, { replace: true, preventScrollReset: true })
+      setVersion((v) => v + 1)
+    })
   const page = {
     version,
     onOpen: (id, pane = 'brief') => open({ paper: id, pane }),
@@ -129,7 +138,7 @@ function SignedIn({ session, onChange, onSignOut }) {
             No AI key yet. <button onClick={page.onSettings}>Add your AI key</button> to get real papers.
           </div>
         )}
-        <main>
+        <main className="page" key={pathname}>
           <Routes>
             <Route path="/" element={<Papers {...page} />} />
             <Route path="/scripts" element={<Scripts {...page} />} />
@@ -141,7 +150,7 @@ function SignedIn({ session, onChange, onSignOut }) {
       </div>
       <nav aria-label="Main">
         <h2 className="brand">
-          <Mark />
+          <Face />
           Terry
         </h2>
         {TABS.map(([to, icon, name]) => (

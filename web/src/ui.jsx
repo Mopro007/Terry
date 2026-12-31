@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { leave, useTyped } from './motion.js'
 
 export const AREAS = { core: 'Brain-inspired AI', bci: 'Brain-computer interfaces', brain_data: 'AI for brain data' }
 export const STATUS = {
@@ -47,6 +48,48 @@ export const Mark = () => (
     </g>
     <path d="M7.1 9v.2M17 8v.2" strokeWidth="2.6" />
     <path d="M12 16.4C9.5 14.9 6 14.5 3 14.8V20C6 19.7 9.5 20 12 21.5C14.5 20 18 19.7 21 20V14.8C18 14.5 14.5 14.9 12 16.4Z" fill="currentColor" strokeWidth="1" />
+  </svg>
+)
+
+/** The same Terry, large enough for a face. When Terry is busy, the eyes circle in the glasses and a page turns. */
+export const Terry = ({ busy, className = '' }) => (
+  <svg className={`terry ${busy ? 'busy' : ''} ${className}`} viewBox="20 24 216 216" aria-hidden="true">
+    <circle className="face" cx="128" cy="110" r="78" />
+    <g transform="translate(128 104) rotate(-6)">
+      <g className="eye" style={{ transformOrigin: '-38px 0' }}>
+        <ellipse cx="-38" cy="13" rx="9" ry="12" />
+      </g>
+      <g className="eye" style={{ transformOrigin: '38px 0' }}>
+        <ellipse cx="38" cy="13" rx="9" ry="12" />
+      </g>
+      <g className="glasses">
+        <circle cx="-38" r="32" />
+        <circle cx="38" r="32" />
+        <path d="M-6 -5Q0 -13 6 -5" />
+      </g>
+    </g>
+    <path className="book" d="M128 162C104 146 66 140 34 142V214C66 212 104 218 128 234C152 218 190 212 222 214V142C190 140 152 146 128 162Z" />
+    {busy && <path className="leaf" d="M128 162C152 146 190 140 222 142V214C190 212 152 218 128 234Z" />}
+    <path className="spine" d="M128 162V234" />
+  </svg>
+)
+
+/** Text that types itself. The whole text keeps its place from the start, so nothing below it moves. */
+export function Typed({ text, ...options }) {
+  const count = useTyped(text, options)
+  return (
+    <>
+      {text.slice(0, count)}
+      <i className={`caret ${count < text.length ? '' : 'rest'}`} aria-hidden="true" />
+      <span className="untyped">{text.slice(count)}</span>
+    </>
+  )
+}
+
+/** The yellow part of a page ends in the shape of an open book. */
+export const Edge = () => (
+  <svg className="edge" viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true">
+    <path d="M0 0H100V6C80 1 60 6 50 22C40 6 20 1 0 6Z" />
   </svg>
 )
 
@@ -110,20 +153,44 @@ export const Close = ({ onClick, label = 'Close' }) => (
   </button>
 )
 
+const seen = new Set() // titles that typed themselves already
+
 export function Band({ title, sub, onSettings, children }) {
+  const top = useRef()
+  const [away, setAway] = useState(false)
+  const [fresh] = useState(() => !seen.has(title))
+  useEffect(() => {
+    seen.add(title)
+  }, [title])
+  useEffect(() => {
+    const observer = new IntersectionObserver(([entry]) => setAway(!entry.isIntersecting && entry.boundingClientRect.top < 0))
+    observer.observe(top.current)
+    return () => observer.disconnect()
+  }, [])
   return (
-    <header className="band">
-      <div className="row sp top-row">
-        <div>
-          <h1>{title}</h1>
-          <p className="sub">{sub}</p>
+    <>
+      <header className="band">
+        <div className="inner">
+          <div className="row sp top-row">
+            <div>
+              <h1 aria-label={title} ref={top}>
+                <Typed text={title} on={fresh} />
+              </h1>
+              <p className="sub">{sub}</p>
+            </div>
+            <button className="x" onClick={onSettings} aria-label="Settings">
+              <Icon name="settings" />
+            </button>
+          </div>
+          {children}
         </div>
-        <button className="x" onClick={onSettings} aria-label="Settings">
-          <Icon name="settings" />
-        </button>
-      </div>
-      {children}
-    </header>
+      </header>
+      <Edge />
+      {/* What is left of the header while you scroll */}
+      <button className={`slim ${away ? 'on' : ''}`} tabIndex={away ? 0 : -1} aria-hidden={!away} aria-label={`${title}, back to the top`} onClick={() => scrollTo({ top: 0, behavior: 'smooth' })}>
+        {title}
+      </button>
+    </>
   )
 }
 
@@ -140,11 +207,17 @@ export function Problem({ error, onRetry }) {
   )
 }
 
-export const Loading = () => (
-  <p className="soft loading" role="status">
-    Loading
-  </p>
+/** The loading spinner: Terry reading. */
+export const Loading = ({ children = 'Loading' }) => (
+  <div className="loading" role="status" aria-label={children}>
+    <Terry busy />
+    <p>
+      <Typed text={children} />
+    </p>
+  </div>
 )
+/** A small one, inside a button or a line of text. */
+export const Ring = () => <i className="ring" aria-hidden="true" />
 
 export const Rate = ({ value, onRate }) => (
   <div className="rate" role="group" aria-label="Your rating">

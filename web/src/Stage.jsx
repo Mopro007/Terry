@@ -1,11 +1,12 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { dropDraft, keepDraft } from './edit/draft.js'
 import { cameraProblem, isSideways, keepAwake, openCamera, record, redraw, saveVideo, stopStream, toFile, videoSize } from './recorder.js'
-import { Close, Dialog, Icon, seconds, toast, words } from './ui.jsx'
+import { Close, Dialog, Icon, Ring, seconds, toast, words } from './ui.jsx'
 
 const Editor = lazy(() => import('./Editor.jsx'))
 const KEY = 'terry:teleprompter'
-const LOOK = { font: 'Instrument Sans Variable', align: 'left', marker: true, caps: false, bold: true, mirror: false, wpm: 150, shape: 'vertical', repair: 'auto' }
+const FONTS = [['Times New Roman', 'Times New Roman'], ['Georgia', 'Georgia'], ['Arial', 'Arial']]
+const LOOK = { font: 'Times New Roman', align: 'left', marker: true, caps: false, bold: true, mirror: false, wpm: 150, shape: 'vertical', repair: 'auto' }
 const PRESETS = {
   phone: { size: 30, lines: 4, width: 78, position: 'top', gap: 1.35, shade: 55 },
   laptop: { size: 40, lines: 5, width: 94, position: 'top', gap: 1.4, shade: 65 },
@@ -17,7 +18,9 @@ const clock = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 function load() {
   const start = { ...LOOK, ...PRESETS[matchMedia('(pointer: coarse)').matches ? 'phone' : 'laptop'] }
   try {
-    return { ...start, ...JSON.parse(localStorage.getItem(KEY)) }
+    const look = { ...start, ...JSON.parse(localStorage.getItem(KEY)) }
+    // The two fonts of the first version are gone.
+    return FONTS.some(([font]) => font === look.font) ? look : { ...look, font: LOOK.font }
   } catch {
     return start
   }
@@ -326,13 +329,13 @@ export default function Stage({ title, text, onClose, onFilmed, onTake }) {
           hidden={!live}
           aria-label="Script. Tap to pause or continue"
           onClick={() => phase !== 'countdown' && !scroll.atEnd() && scroll.setMoving(!scroll.moving)}
-          style={{ width: `${look.width}%`, height: scroll.height, top: TOP[look.position], background: `rgb(11 11 12 / ${look.shade / 100})` }}
+          style={{ width: `${look.width}%`, height: scroll.height, top: TOP[look.position], background: `rgb(22 20 58 / ${look.shade / 100})` }}
         >
           <div
             className="roll"
             ref={scroll.roll}
             style={{
-              font: `${look.bold ? 600 : 400} ${look.size}px/${look.gap} "${look.font}", sans-serif`,
+              font: `${look.bold ? 700 : 400} ${look.size}px/${look.gap} "${look.font}", Tinos, serif`,
               textAlign: look.align, textTransform: look.caps ? 'uppercase' : 'none',
             }}
           >
@@ -351,7 +354,7 @@ export default function Stage({ title, text, onClose, onFilmed, onTake }) {
           </div>
         )}
         <div className="ctl">
-          {phase === 'saving' && <p role="status">Preparing your video</p>}
+          {phase === 'saving' && <p role="status" className="working"><Ring /> Preparing your video</p>}
           {phase === 'review' && (
             <Review
               takes={takes} shown={shown} onShow={setShown} onSave={save} onEdit={edit} onAgain={again} leaving={leaving}
@@ -374,7 +377,7 @@ export default function Stage({ title, text, onClose, onFilmed, onTake }) {
                   </button>
                 </div>
               )}
-              {recording && !scroll.moving && scroll.atEnd() && <p className="center">Press the red button when you are done.</p>}
+              {recording && !scroll.moving && scroll.atEnd() && <p className="center">Press the yellow button when you are done.</p>}
               <div className="controls">
                 <button aria-label="Slower" className="round" onClick={() => wpm(-10)}>
                   <Icon name="minus" />
@@ -480,7 +483,7 @@ function Options({ look, change, text, onDone }) {
   const range = (key, name, min, max, step, unit = '') => (
     <label>
       {name}
-      <input type="range" min={min} max={max} step={step} value={look[key]} onChange={(e) => change({ [key]: Number(e.target.value) })} />
+      <input type="range" min={min} max={max} step={step} value={look[key]} style={{ '--v': (look[key] - min) / (max - min) }} onChange={(e) => change({ [key]: Number(e.target.value) })} />
       <b>
         {look[key]}
         {unit}
@@ -515,14 +518,14 @@ function Options({ look, change, text, onDone }) {
         {range('wpm', 'Words a minute', 80, 230, 5)}
         <label>
           Finish in
-          <input type="range" min={seconds(text, 230)} max={seconds(text, 80)} value={time} onChange={(e) => change({ wpm: Math.min(230, Math.max(80, Math.round((words(text) / Number(e.target.value)) * 60))) })} />
+          <input type="range" min={seconds(text, 230)} max={seconds(text, 80)} value={time} style={{ '--v': (time - seconds(text, 230)) / Math.max(1, seconds(text, 80) - seconds(text, 230)) }} onChange={(e) => change({ wpm: Math.min(230, Math.max(80, Math.round((words(text) / Number(e.target.value)) * 60))) })} />
           <b>{time}s</b>
         </label>
         {range('lines', 'Lines shown', 2, 10, 1)}
         {range('width', 'Text width', 50, 96, 2)}
         {range('gap', 'Line spacing', 1.1, 2, 0.05)}
         {range('shade', 'Background', 0, 100, 5)}
-        {choice('font', 'Font', [['Instrument Sans Variable', 'Instrument Sans'], ['Familjen Grotesk Variable', 'Familjen Grotesk'], ['Georgia', 'Georgia'], ['Arial', 'Arial']])}
+        {choice('font', 'Font', FONTS)}
         {choice('position', 'Position', [['top', 'Top, near the lens'], ['middle', 'Middle'], ['bottom', 'Lower']])}
         {choice('align', 'Align', [['left', 'Left'], ['center', 'Centered']])}
         {choice('bold', 'Weight', [[true, 'Bold'], [false, 'Regular']])}
