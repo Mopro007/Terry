@@ -24,6 +24,11 @@ services:
       # Encrypts the AI keys that people save in the app. If it changes, they have to paste them again.
       - key: KEYS_SECRET
         generateValue: true
+      # Emails with sign-up and password codes. Set up scripts/mail.gs first: it needs MAIL_SECRET, and gives you MAIL_URL.
+      - key: MAIL_SECRET
+        generateValue: true
+      - key: MAIL_URL
+        sync: false
       - key: AI_URL
         fromService:
           type: web
