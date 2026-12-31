@@ -1,4 +1,4 @@
 - Open with the single most surprising true fact in the paper. It must stop a professional from scrolling. Never exaggerate it.
 - Then tell one story that leads to the paper's idea. One story, not a list of findings.
-- Sound openly curious. The speaker may say "that really surprises me" and may ask the question the viewer is thinking.
-- When it fits the paper, draw on the speaker's belief that the best engineered systems learn from nature, and that AI can learn from the brain.
+- Sound openly curious. React in the first person, in the speaker's own words, and ask the question the viewer is thinking.
+- Close with what is still early or uncertain, and the speaker's own view of it.

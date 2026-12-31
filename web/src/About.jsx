@@ -15,7 +15,7 @@ export const PLACES = [
 ]
 
 const STEPS = [
-  ['Add your AI key', 'Terry works with your own key from Claude, Gemini or OpenAI, and you pay that company for what you use. You can add and change keys in Settings.'],
+  ['Set up your account', 'Add your own AI key from Claude, Gemini or OpenAI, pick your field, and tell Terry how you talk. You pay the AI company for what you use. You can change all of this in Settings.'],
   ['Pick a paper', 'Once a week, Terry looks for new papers in your field. Each one gets a short brief and a score that estimates how well it would work as a video.'],
   ['Ask for a script', 'Open a paper, choose a style and a model, and Terry writes a one-minute script. It marks the claims it could not find in the paper, so check those before you approve it.'],
   ['Record yourself', 'The teleprompter scrolls your script over the camera, close to the lens, so you keep looking at your viewers.'],

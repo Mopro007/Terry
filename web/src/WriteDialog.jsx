@@ -125,11 +125,12 @@ export default function WriteDialog({ settings, script, onWrite, onClose }) {
   )
 }
 
-function Choice({ name, about, checked, onChoose, children }) {
+/** One option that opens when it is chosen. */
+export function Choice({ group = 'style', name, about, checked, onChoose, children }) {
   return (
     <div className={`choice ${checked ? 'on' : ''}`}>
       <label>
-        <input type="radio" name="style" checked={checked} onChange={onChoose} />
+        <input type="radio" name={group} checked={checked} onChange={onChoose} />
         <span>
           <b className="name">{name}</b>
           <span className="soft sm">{about}</span>

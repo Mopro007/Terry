@@ -5,11 +5,23 @@ import { Hello } from './Login.jsx'
 import { Keys } from './Settings.jsx'
 import { Disclaimer, TermsText } from './Terms.jsx'
 import { VERSION } from './terms.js'
+import { FieldStep, VoiceStep } from './Welcome.jsx'
 import { attempt, Loading, Problem, Ring } from './ui.jsx'
+
+/** For a step that shows or changes settings. */
+function withSettings(Step) {
+  return function StepWithSettings({ onDone }) {
+    const { data, error, reload } = useData('/settings')
+    if (!data) return error ? <Problem error={error} onRetry={reload} /> : <Loading>One moment</Loading>
+    return <Step settings={data} onDone={onDone} />
+  }
+}
 
 /** One screen for every step in server/onboarding.js, in the same order. `onDone` asks the server for the next step. */
 const SCREENS = {
   key: { hello: 'First, I need a key to think with.', Screen: KeyStep },
+  field: { hello: 'Now, tell me what to read.', Screen: withSettings(FieldStep) },
+  voice: { hello: 'And how do you sound?', Screen: withSettings(VoiceStep) },
   terms: { hello: 'One last page to read.', Screen: TermsStep },
 }
 

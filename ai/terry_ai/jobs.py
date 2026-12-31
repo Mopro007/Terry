@@ -7,8 +7,9 @@ from . import prompts, sample, sources
 from .checks import check_claims, speaking_seconds, unsourced_numbers, word_count
 from .keys import Keys
 from .papers import Paper, load
+from .prompts import Speaker
 from .providers import ModelError, Usage, generate
-from .schemas import TAGS, Briefs, Claim, Ratings, Review, Script
+from .schemas import Briefs, Claim, Ratings, Review, Script
 
 log = logging.getLogger(__name__)
 
@@ -38,9 +39,9 @@ def rate(keys: Keys, papers: list[dict], settings: dict) -> tuple[list[dict], li
     if keys.sample:
         return [sample.rating(p) for p in papers], []
     prompt = prompts.list_prompt(papers, "Rate every paper.")
-    result, usage = generate_cheap(
-        keys, "Rate papers", settings.get("model", ""), prompts.rate_system(settings.get("rubric", "")), prompt, Ratings
-    )
+    areas, topics = settings["areas"], settings["topics"]
+    system = prompts.rate_system(settings["scope"], settings["rubric"], areas, topics)
+    result, usage = generate_cheap(keys, "Rate papers", settings.get("model", ""), system, prompt, Ratings)
     by_number = {r.number: r for r in result.papers}
     ratings = []
     for i, paper in enumerate(papers, 1):
@@ -57,8 +58,8 @@ def rate(keys: Keys, papers: list[dict], settings: dict) -> tuple[list[dict], li
                 "relevanceReason": r.relevance_reason,
                 "appeal": min(max(r.appeal, 0), 100),
                 "appealReason": r.appeal_reason,
-                "area": r.area,
-                "tags": [t for t in r.tags if t in TAGS][:4],
+                "area": r.area if r.area in areas else "other",
+                "tags": [t for t in r.tags if t in topics][:4],
             }
         )
     return ratings, [usage]
@@ -69,7 +70,7 @@ def briefs(keys: Keys, papers: list[dict], settings: dict) -> tuple[list[dict], 
         return [{"key": p["key"], "brief": sample.brief(p)} for p in papers], []
     prompt = prompts.list_prompt(papers, "Write one brief for every paper.")
     result, usage = generate_cheap(
-        keys, "Write briefs", settings.get("model", ""), prompts.BRIEF_SYSTEM, prompt, Briefs
+        keys, "Write briefs", settings.get("model", ""), prompts.brief_system(settings["scope"]), prompt, Briefs
     )
     by_number = {b.number: b.brief for b in result.papers}
     return [{"key": p["key"], "brief": by_number.get(i, "")} for i, p in enumerate(papers, 1)], [usage]
@@ -123,20 +124,32 @@ def pack(script: Script, paper: Paper) -> dict:
 
 
 def write_script(
-    keys: Keys, saved: dict, model: str, examples: list[str], structure: str = ""
+    keys: Keys, saved: dict, model: str, examples: list[str], structure: str, speaker: Speaker
 ) -> tuple[dict, list[Usage]]:
     if keys.sample:
         paper = sample.paper(saved)
         return pack(sample.script(saved), paper), []
     paper = load(saved)
     script, usage = generate(
-        keys, "Write script", model, prompts.script_system(examples, structure), prompts.script_prompt(paper), Script
+        keys,
+        "Write script",
+        model,
+        prompts.script_system(speaker, examples, structure),
+        prompts.script_prompt(paper),
+        Script,
     )
     return pack(script, paper), [usage]
 
 
 def rewrite(
-    keys: Keys, saved: dict, model: str, examples: list[str], spoken: str, instruction: str, structure: str = ""
+    keys: Keys,
+    saved: dict,
+    model: str,
+    examples: list[str],
+    spoken: str,
+    instruction: str,
+    structure: str,
+    speaker: Speaker,
 ) -> tuple[dict, list[Usage]]:
     if keys.sample:
         raise ModelError("Rewriting needs an AI key. You can still edit the text yourself.")
@@ -145,7 +158,7 @@ def rewrite(
         keys,
         "Rewrite script",
         model,
-        prompts.script_system(examples, structure),
+        prompts.script_system(speaker, examples, structure),
         prompts.rewrite_prompt(paper, spoken, instruction),
         Script,
     )
