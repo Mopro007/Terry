@@ -1,5 +1,6 @@
 import express from 'express'
 import mongoose from 'mongoose'
+import { ownerOnly } from './auth.js'
 import { config } from './config.js'
 import { Report, REPORT_STATUS, User } from './db.js'
 import { HttpError } from './errors.js'
@@ -38,7 +39,7 @@ reports.post('/', async (req, res) => {
   res.status(201).json({ id: report._id })
 })
 
-reports.use((req, _res, next) => next(req.user.owner ? undefined : new HttpError(403, 'Only the owner of this Terry can read the reports.')))
+reports.use(ownerOnly)
 
 const view = ({ _id, userId, text, place, device, browser, status, createdAt }) => ({
   id: _id, email: userId?.email ?? null, text, place, device, browser, status, createdAt,

@@ -36,6 +36,17 @@ export default function Settings({ session, onClose, onKeys, onSignOut }) {
           <Edge />
         </div>
         <div className="db sections">
+          {session.user.owner && (
+            <section>
+              <h3>Admin dashboard</h3>
+              <p>See who uses Terry and how much, and suspend accounts. Only you can open it.</p>
+              <div>
+                <Link className="sec button" to="/admin">
+                  Open the dashboard
+                </Link>
+              </div>
+            </section>
+          )}
           <Theme />
           {error && !data && <Problem error={error} onRetry={reload} />}
           {!data && !error && <Loading>Opening your settings</Loading>}
