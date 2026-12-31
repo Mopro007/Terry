@@ -56,7 +56,7 @@ export async function startApp() {
     ai, app, agent, db,
     internal: (method, url, body) => request(app)[method](`/internal${url}`).set('Authorization', 'Bearer local-development-only').send(body),
     async clear() {
-      for (const model of [db.Run, db.Found, db.Paper, db.Score, db.Script, db.Chat, db.Usage, db.Event, db.AiKey]) await model.deleteMany({})
+      for (const model of [db.Run, db.Found, db.Paper, db.Score, db.Script, db.Chat, db.Usage, db.Event, db.AiKey, db.Report]) await model.deleteMany({})
       ai.calls.length = 0
       ai.status = { claude: true, gemini: true, openai: false }
     },

@@ -6,7 +6,7 @@ import express from 'express'
 import mongoose from 'mongoose'
 import { access } from './ai.js'
 import { modelName } from './config.js'
-import { AiKey, Chat, Run, Script, Session, Usage, User } from './db.js'
+import { AiKey, Chat, Report, Run, Script, Session, Usage, User } from './db.js'
 import { HttpError } from './errors.js'
 import { PROVIDERS } from './keys.js'
 import { stepOf } from './onboarding.js'
@@ -41,7 +41,7 @@ function statusOf({ suspendedAt, seen, step }, now) {
 
 async function view(now = Date.now()) {
   const recent = { createdAt: { $gte: new Date(now - PERIOD * DAY) } }
-  const [users, owned, sessions, runs, scripts, questions, usage, work, models, requests, weekRuns, failedRuns] = await Promise.all([
+  const [users, owned, sessions, runs, scripts, questions, usage, work, models, requests, weekRuns, failedRuns, newReports] = await Promise.all([
     User.find({}, '-passwordHash').lean(),
     AiKey.find({}, 'userId provider').lean(),
     // Accounts from before lastSeenAt: when they last signed in.
@@ -55,6 +55,7 @@ async function view(now = Date.now()) {
     Usage.find({ createdAt: { $gte: new Date(now - WEEKS * WEEK) } }, 'createdAt').lean(),
     Run.countDocuments({ ...real, createdAt: { $gte: new Date(now - WEEK) } }),
     Run.countDocuments({ ...real, status: 'failed', createdAt: { $gte: new Date(now - WEEK) } }),
+    Report.countDocuments({ status: 'new' }),
   ])
   // The owner's keys can also be in terry-ai's environment.
   const owner = users.find((u) => u.owner)
@@ -84,7 +85,7 @@ async function view(now = Date.now()) {
     },
     joined: weekly(users.map((u) => u.createdAt), now), requests: weekly(requests.map((r) => r.createdAt), now),
     work: work.map(line((job) => job || 'Other')), models: models.map(line((id) => (id ? modelName(id) : 'Other'))),
-    runs: { all: weekRuns, failed: failedRuns },
+    runs: { all: weekRuns, failed: failedRuns }, newReports,
   }
 }
 

@@ -60,6 +60,7 @@ export default function Settings({ session, onClose, onKeys, onSignOut }) {
             />
           )}
           {data && <Form s={data} save={save} onRun={run} onChange={setData} owner={session.user.owner} />}
+          <Help owner={session.user.owner} />
           <section>
             <h3>Your data</h3>
             <div className="row">
@@ -178,6 +179,28 @@ function Key({ provider, name, ending, shared, onDone }) {
       )}
       {busy && <p className="soft sm" role="status">This can take a minute if Terry’s AI service was asleep.</p>}
     </form>
+  )
+}
+
+function Help({ owner }) {
+  return (
+    <section>
+      <h3>Help and problems</h3>
+      <p>How to use Terry, who made it, and where to report something that doesn’t work.</p>
+      <div className="row">
+        <Link className="sec button" to="/about">
+          About Terry
+        </Link>
+        <Link className="sec button" to="/about#report">
+          Report a problem
+        </Link>
+        {owner && (
+          <Link className="sec button" to="/reports">
+            Read the reports
+          </Link>
+        )}
+      </div>
+    </section>
   )
 }
 

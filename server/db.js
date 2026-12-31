@@ -203,8 +203,20 @@ Usage.schema.index({ createdAt: 1 }) // the owner's statistics
 /** What the user did, for learning later: ratings, dismissals, edits and comparison picks. */
 export const Event = model('Event', { userId: owner, type: { type: String }, paper: ObjectId, data: Mixed })
 
-const MODELS = [User, AiKey, Session, Code, Mail, Settings, Paper, Score, Script, Chat, Run, Found, Usage, Event]
-export const PERSONAL = { Settings, Score, Script, Chat, Run, Usage, Event }
+export const REPORT_STATUS = ['new', 'working', 'fixed', 'closed']
+/** A problem someone reported on the About page. */
+export const Report = model('Report', {
+  userId: owner,
+  text: { type: String, required: true },
+  place: String, // the part of Terry
+  device: String, // as shown to the person before sending
+  browser: String,
+  status: { type: String, enum: REPORT_STATUS, default: 'new' },
+})
+Report.schema.index({ createdAt: -1 })
+
+const MODELS = [User, AiKey, Session, Code, Mail, Settings, Paper, Score, Script, Chat, Run, Found, Usage, Event, Report]
+export const PERSONAL = { Settings, Score, Script, Chat, Run, Usage, Event, Report }
 
 let local = null
 

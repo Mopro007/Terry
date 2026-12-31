@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Link } from 'react-router'
 import { put, useData } from './api.js'
 import { attempt, Band, day, Loading, Problem, toast } from './ui.jsx'
 
@@ -27,6 +28,15 @@ export default function Admin({ onSettings }) {
         {data && (
           <>
             <Totals {...data} />
+            <section className="stack">
+              <h2>Problem reports</h2>
+              <p>{data.newReports ? `${many(data.newReports, 'new report')} to read.` : 'No new reports.'}</p>
+              <div>
+                <Link className="sec button" to="/reports">
+                  Read the reports
+                </Link>
+              </div>
+            </section>
             <Weeks {...data} />
             <People people={data.people} period={data.period} onData={setData} />
             <Work {...data} />

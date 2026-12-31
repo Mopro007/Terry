@@ -57,6 +57,10 @@ People also describe how they talk, or paste a sample, and their scripts follow 
 
 The owner has an admin page at `/admin`: how many accounts there are, who is active, how much each person uses Terry, and what the AI work costs. It only counts, and never shows anyone's keys, papers, scripts or chats. The owner can suspend an account there, which signs the person out and stops their runs and AI requests, and restore it later. Nothing is deleted.
 
+## Problem reports
+
+The page `/about` explains Terry and has a form to report problems. Reports are saved in the database, each with a status, and only the owner can read them, at `/reports`. The owner also gets an email for each new one, if email is set up. One person can send ten a day.
+
 ## How it works
 
 ```text

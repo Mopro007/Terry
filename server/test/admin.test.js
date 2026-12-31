@@ -56,6 +56,7 @@ describe('what it shows', () => {
       { ...mine, job: 'Old', model: 'claude-opus-5-6', cost: 5 },
     ])
     await age(t.db.Usage, { job: 'Old' }, 40)
+    await t.db.Report.create([{ ...mine, text: 'Secret problem' }, { ...mine, text: 'Secret old problem', status: 'fixed' }])
 
     const { body, text } = await t.agent.get('/api/admin').expect(200)
     expect(body.totals).toEqual({ people: 2, today: 2, week: 2, withKey: 2, suspended: 0 })
@@ -67,6 +68,7 @@ describe('what it shows', () => {
     expect(body.work.map((w) => w.name)).toEqual(['Paper chat', 'Write script'])
     expect(body.models.map((m) => m.name).sort()).toEqual(['Claude Opus 5.6', 'Claude Sonnet 5.6'])
     expect(body.runs).toEqual({ all: 2, failed: 1 })
+    expect(body.newReports).toBe(1)
     for (const secret of ['ecret', '1234', 'assword']) expect(text).not.toContain(secret)
   })
   it('says who is quiet and who is still setting up', async () => {
