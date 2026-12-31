@@ -1,7 +1,8 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import mongoose from 'mongoose'
-import { config, DEFAULT_KEYWORDS, DEFAULT_RUBRIC, ROOT } from './config.js'
+import { config, ROOT } from './config.js'
+import { FIRST_FIELD } from './fields.js'
 
 const { Schema } = mongoose
 const { ObjectId, Mixed } = Schema.Types
@@ -57,8 +58,12 @@ export const Settings = model('Settings', {
   runDay: { type: Number, default: 0 }, // 0 is Sunday
   runTime: { type: String, default: '08:00' },
   timezone: { type: String, default: 'Asia/Baghdad' },
-  keywords: { type: [String], default: () => [...DEFAULT_KEYWORDS] },
-  rubric: { type: String, default: DEFAULT_RUBRIC },
+  // { id } of a ready field, or everything about one the person described. null: not chosen, which means the first one.
+  field: { type: Mixed, default: null },
+  keywords: { type: [String], default: () => [...FIRST_FIELD.keywords] },
+  rubric: { type: String, default: FIRST_FIELD.rubric },
+  // { about, sample }: how the person talks. null: not asked yet, or the owner, whose voice is built in.
+  voice: { type: Mixed, default: null },
   weights: { type: Mixed, default: null }, // null: the plan's weights, which change after four weeks
   briefModel: { type: String, default: 'auto' },
   scriptModel: { type: String, default: 'claude-opus-5-6' },
@@ -104,7 +109,9 @@ export const Score = model(
     relevanceReason: String,
     appeal: Number,
     appealReason: String,
-    area: { type: String, enum: ['core', 'bci', 'brain_data', 'other'] },
+    field: String, // which field it was rated for; nothing on ratings from before people could choose
+    area: String, // the part of that field, or 'other'
+    part: { type: Mixed, default: null }, // the same part as { name, shape }
     tags: [String],
     brief: String,
     rating: { type: Number, default: 0 },
@@ -193,8 +200,20 @@ Usage.schema.index({ userId: 1, createdAt: 1 })
 /** What the user did, for learning later: ratings, dismissals, edits and comparison picks. */
 export const Event = model('Event', { userId: owner, type: { type: String }, paper: ObjectId, data: Mixed })
 
-const MODELS = [User, AiKey, Session, Code, Mail, Settings, Paper, Score, Script, Chat, Run, Found, Usage, Event]
-export const PERSONAL = { Settings, Score, Script, Chat, Run, Usage, Event }
+export const REPORT_STATUS = ['new', 'working', 'fixed', 'closed']
+/** A problem someone reported on the About page. */
+export const Report = model('Report', {
+  userId: owner,
+  text: { type: String, required: true },
+  place: String, // the part of Terry
+  device: String, // as shown to the person before sending
+  browser: String,
+  status: { type: String, enum: REPORT_STATUS, default: 'new' },
+})
+Report.schema.index({ createdAt: -1 })
+
+const MODELS = [User, AiKey, Session, Code, Mail, Settings, Paper, Score, Script, Chat, Run, Found, Usage, Event, Report]
+export const PERSONAL = { Settings, Score, Script, Chat, Run, Usage, Event, Report }
 
 let local = null
 

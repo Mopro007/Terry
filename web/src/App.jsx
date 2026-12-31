@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import { Navigate, NavLink, Route, Routes, useLocation, useSearchParams } from 'react-router'
+import About from './About.jsx'
 import { get } from './api.js'
 import { dropDraft } from './edit/draft.js'
 import Dashboard from './Dashboard.jsx'
@@ -10,6 +11,7 @@ import { clearSaved, isKnownDevice, isNewPerson, savedScripts } from './offline.
 import Onboarding from './Onboarding.jsx'
 import PaperDialog from './PaperDialog.jsx'
 import Papers from './Papers.jsx'
+import Reports from './Reports.jsx'
 import Scripts from './Scripts.jsx'
 import Settings from './Settings.jsx'
 import Teleprompter from './Teleprompter.jsx'
@@ -55,9 +57,9 @@ function forgetDevice() {
 }
 
 function Terry() {
+  const { pathname } = useLocation()
   const [session, setSession] = useState(null)
   const [slow, setSlow] = useState(false)
-  const { pathname } = useLocation()
   // Terry's address in a browser. The installed app goes straight to signing up or in.
   const front = pathname === '/' && !isApp()
   const load = useCallback(async () => {
@@ -101,6 +103,8 @@ function Terry() {
     )
   }
   if (session.offline) return <Offline onRetry={load} />
+  // Readable without an account. Someone who is stuck in the sign-up steps can also report a problem here.
+  if (pathname === '/about' && (!session.user || session.step)) return <About user={session.user} alone />
   if (!session.user && !session.needsSetup && front) return <Landing />
   // The first time somebody opens the installed app, it asks them to sign up.
   if (!session.user && pathname === '/' && session.signup && !isKnownDevice()) return <Navigate to="/sign-up" replace />
@@ -156,6 +160,8 @@ function SignedIn({ session, onChange, onSignOut }) {
             <Route path="/teleprompter" element={<Teleprompter {...page} />} />
             <Route path="/trends" element={<Trends {...page} />} />
             <Route path="/dashboard" element={<Dashboard {...page} onSignOut={onSignOut} />} />
+            <Route path="/about" element={<About {...page} user={session.user} />} />
+            {session.user.owner && <Route path="/reports" element={<Reports {...page} />} />}
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </main>
@@ -171,6 +177,11 @@ function SignedIn({ session, onChange, onSignOut }) {
             <span>{name}</span>
           </NavLink>
         ))}
+        {/* On a phone the bar has no room for it, so Settings links to it. */}
+        <NavLink className="desk" to="/about">
+          <Icon name="about" />
+          <span>About</span>
+        </NavLink>
       </nav>
       {paper && (
         <PaperDialog

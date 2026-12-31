@@ -12,7 +12,7 @@ export default function Trends({ onSettings }) {
   const [lead, rest] = enough ? [topics[0], topics.slice(1)] : [null, topics]
   return (
     <>
-      <Band title={title} sub="Papers in your niche each week, before Terry picks the top ones" onSettings={onSettings} />
+      <Band title={title} sub="Papers in your field each week, before Terry picks the top ones" onSettings={onSettings} />
       <div className="wrap">
         {error && <Problem error={error} onRetry={reload} />}
         {!data && !error && <Loading>Counting the papers</Loading>}

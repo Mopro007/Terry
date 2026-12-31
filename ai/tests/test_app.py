@@ -35,7 +35,7 @@ def test_secret_is_required():
 def test_every_sample_script_passes_its_own_checks(paper):
     reply = (
         TestClient(app)
-        .post("/script", json={"keys": {}, "paper": paper, "model": "claude-opus-5-6"}, headers=AUTH)
+        .post("/script", json={"keys": {}, "paper": paper, "model": "claude-opus-5-6", "speaker": {}}, headers=AUTH)
         .json()
     )
     draft = reply["result"]
@@ -61,13 +61,16 @@ def test_the_chosen_structure_reaches_the_model(monkeypatch):
         "paper": {},
         "model": "claude-opus-5-6",
         "structure": "- Begin with a joke",
+        "speaker": {"about": "I whisper", "field": "ocean life"},
         "spoken": "s",
         "instruction": "i",
     }
     client = TestClient(app)
     for path in ("/script", "/rewrite"):
         assert client.post(path, json=body, headers=AUTH).status_code == 502
-    assert len(systems) == 2 and all("- Begin with a joke" in s for s in systems)
+    assert len(systems) == 2 and all(
+        "- Begin with a joke" in s and "I whisper" in s and "ocean life" in s for s in systems
+    )
 
 
 def test_chat_streams_lines():
@@ -77,6 +80,7 @@ def test_chat_streams_lines():
         "paper": sample.candidates()[0],
         "model": "claude-opus-5-6",
         "messages": [{"role": "user", "content": "Why?"}],
+        "speaker": {},
     }
     reply = TestClient(app).post("/chat", json=body, headers=AUTH)
     assert "sample answer" in json.loads(reply.text.splitlines()[0])["text"]
@@ -117,7 +121,7 @@ def test_ratings_are_matched_by_number_and_cleaned(monkeypatch):
     )
     monkeypatch.setattr(jobs, "generate", lambda *a: (result, Usage("j", "claude-haiku-5-5", 1, 1)))
     papers = [{"key": "a", "title": "A", "abstract": "x"}, {"key": "b", "title": "B", "abstract": "y"}]
-    ratings, _ = jobs.rate(OWNER, papers, {})
+    ratings, _ = jobs.rate(OWNER, papers, {"scope": "x", "rubric": "r", "areas": ["core"], "topics": ["EEG"]})
     assert ratings[0]["key"] == "a" and ratings[0]["relevance"] == 0
     assert ratings[1]["relevance"] == 100 and ratings[1]["tags"] == ["EEG"]
 
@@ -135,7 +139,7 @@ def test_cheap_model_falls_back(monkeypatch):
         return Briefs(papers=[NumberedBrief(number=1, brief="b")]), Usage(job, model, 1, 1)
 
     monkeypatch.setattr(jobs, "generate", fake)
-    briefs, _ = jobs.briefs(OWNER, [{"key": "a", "title": "A", "abstract": "x"}], {})
+    briefs, _ = jobs.briefs(OWNER, [{"key": "a", "title": "A", "abstract": "x"}], {"scope": "x"})
     assert briefs == [{"key": "a", "brief": "b"}]
     assert used == ["gemini-3.5-flash-lite"] * 3 + ["claude-haiku-5-5"]
 
@@ -150,16 +154,16 @@ def client_for(routes):
     return httpx2.Client(transport=httpx2.MockTransport(handler))
 
 
-def test_huggingface_marks_papers_outside_the_niche():
+def test_huggingface_marks_papers_outside_the_field():
     items = [
         {"paper": {"id": "1", "title": "EEG model", "summary": "s", "upvotes": 5, "authors": [{"name": "A"}]}},
         {"paper": {"id": "2", "title": "Image model", "summary": "s", "upvotes": 9, "authors": []}},
     ]
-    papers = sources.huggingface(client_for({"daily_papers": items}), 7, sources.KEYWORDS)
+    papers = sources.huggingface(client_for({"daily_papers": items}), 7, {"keywords": ["EEG"]})
     assert [(p["arxivId"], p["nicheMatch"], p["upvotes"]) for p in papers] == [("1", True, 5), ("2", False, 9)]
 
 
-def test_biorxiv_keeps_only_papers_with_ai():
+def test_biorxiv_keeps_only_papers_with_a_search_word():
     page = {
         "messages": [{"total": "2"}],
         "collection": [
@@ -173,7 +177,8 @@ def test_biorxiv_keeps_only_papers_with_ai():
             {"doi": "10.1/B", "title": "Mouse whiskers", "abstract": "x", "authors": "E"},
         ],
     }
-    papers = sources.biorxiv(client_for({"biorxiv": page}), 7, [])
+    search = {"categories": ["neuroscience"], "keywords": ["deep learning"]}
+    papers = sources.SOURCES["biorxiv"](client_for({"details/biorxiv": page}), 7, search)
     assert [p["doi"] for p in papers] == ["10.1/a"] and papers[0]["authors"] == ["A, B.", "C, D."]
 
 
@@ -222,7 +227,7 @@ def test_huggingface_reads_every_page():
         return httpx2.Response(200, json=[{"paper": {"id": str(i), **paper}} for i in ids])
 
     client = httpx2.Client(transport=httpx2.MockTransport(answer))
-    assert len(sources.huggingface(client, 1, sources.KEYWORDS)) == 103
+    assert len(sources.huggingface(client, 1, {"keywords": ["spiking"]})) == 103
 
 
 def test_a_request_must_say_whose_keys_pay():
@@ -260,5 +265,5 @@ def test_huggingface_asks_for_each_day():
         asked.append(request.url.params["date"])
         return httpx2.Response(200, json=[])
 
-    sources.huggingface(httpx2.Client(transport=httpx2.MockTransport(answer)), 8, sources.KEYWORDS)
+    sources.huggingface(httpx2.Client(transport=httpx2.MockTransport(answer)), 8, {"keywords": ["EEG"]})
     assert len(set(asked)) == 8 and max(asked) == f"{datetime.now(UTC):%Y-%m-%d}"

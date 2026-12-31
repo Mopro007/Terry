@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { leave, useTyped } from './motion.js'
 
-export const AREAS = { core: 'Brain-inspired AI', bci: 'Brain-computer interfaces', brain_data: 'AI for brain data' }
 export const STATUS = {
   pick: 'Two drafts, pick one', draft: 'Waiting for your review', approved: 'Approved, ready to record', filmed: 'Filmed', posted: 'Posted',
 }
@@ -20,6 +19,7 @@ const ICONS = {
   trends: 'M16 7h6v6M22 7l-8.5 8.5-5-5L2 17',
   account: 'M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2M8 7a4 4 0 1 0 8 0 4 4 0 1 0-8 0',
   settings: 'M10 5H3M12 19H3M14 3v4M16 17v4M21 12h-9M21 19h-5M21 5h-7M8 10v4M8 12H3',
+  about: 'M2 12a10 10 0 1 0 20 0 10 10 0 1 0-20 0M12 16v-4M12 8h.01',
   close: 'M18 6 6 18M6 6l12 12',
   minus: 'M5 12h14',
   plus: 'M5 12h14M12 5v14',
@@ -187,9 +187,11 @@ export function Band({ title, sub, onSettings, children }) {
               </h1>
               <p className="sub">{sub}</p>
             </div>
-            <button className="x" onClick={onSettings} aria-label="Settings">
-              <Icon name="settings" />
-            </button>
+            {onSettings && (
+              <button className="x" onClick={onSettings} aria-label="Settings">
+                <Icon name="settings" />
+              </button>
+            )}
           </div>
           {children}
         </div>
@@ -260,7 +262,8 @@ export const Parts = ({ parts, weights }) => (
   </dl>
 )
 
-export const Dot = ({ area }) => <i className={`dot a-${area}`} aria-hidden="true" />
+/** The shape shows the part of the field: filled, outline or dotted, and a short line for everything else. */
+export const Dot = ({ part }) => <i className={`dot part-${part?.shape}`} aria-hidden="true" />
 
 export async function copy(text) {
   try {

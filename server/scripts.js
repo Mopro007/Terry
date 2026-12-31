@@ -1,8 +1,9 @@
 /** Writing, comparing, reviewing and editing scripts. The slow parts run in the background and the app polls. */
 import * as ai from './ai.js'
 import { MODELS } from './config.js'
-import { Event, Paper, Score, Script, Settings } from './db.js'
+import { Event, Paper, Score, Script, Settings, User } from './db.js'
 import { HttpError } from './errors.js'
+import { fieldOf } from './fields.js'
 import { OWN } from './styles.js'
 
 const JOB_LIMIT = 10 * 60_000
@@ -29,6 +30,13 @@ async function examples(userId, paper) {
     userId, paper: { $ne: paper }, sample: { $ne: true }, status: { $in: ['approved', 'filmed', 'posted'] },
   }).sort({ updatedAt: -1 }).limit(MAX_EXAMPLES).lean()
   return approved.map(spoken)
+}
+
+/** Whose voice the script has. The owner's is built in, until they describe another one. */
+export async function speakerOf(userId) {
+  const [user, settings] = await Promise.all([User.findById(userId, 'owner').lean(), Settings.findOne({ userId }).lean()])
+  const { about = '', sample = '' } = settings.voice ?? {}
+  return { home: Boolean(user?.owner) && !about && !sample, about, sample, field: fieldOf(settings).scope }
 }
 
 /** Take the job, unless another one is still going. */
@@ -84,7 +92,7 @@ export async function write(userId, paperId, models, style) {
   await Settings.updateOne({ userId }, { scriptStyle: style.id, ...(style.id === OWN && { ownStructure: style.structure }) })
   const script = await claim(userId, paperId, models.length > 1 ? 'compare' : 'write')
   return background(script, async (save) => {
-    const body = { paper: forPython(paper), examples: await examples(userId, paperId), structure: style.structure }
+    const body = { paper: forPython(paper), examples: await examples(userId, paperId), structure: style.structure, speaker: await speakerOf(userId) }
     const settled = await Promise.allSettled(models.map((model) => ai.ask(userId, '/script', { ...body, model })))
     const { sample } = await ai.access(userId)
     const drafts = settled.flatMap((s, i) => (s.status === 'fulfilled' ? [{ ...fresh(s.value, models[i], sample, style) }] : []))
@@ -108,7 +116,7 @@ export async function rewrite(userId, script, instruction) {
   return background(claimed, async (save) => {
     const draft = await ai.ask(userId, '/rewrite', {
       paper: forPython(paper), model, examples: await examples(userId, script.paper), spoken: spoken(claimed), instruction,
-      structure: claimed.style?.structure ?? '',
+      structure: claimed.style?.structure ?? '', speaker: await speakerOf(userId),
     })
     const { sample } = await ai.access(userId)
     await save({ ...fresh(draft, model, sample, claimed.style), status: 'draft', review: null, note: '', ...keepOld(claimed) })

@@ -9,6 +9,7 @@ const HELLO = 'I read the papers. You tell the story.'
 
 /** Pages in the footer. Each one must be open to people without an account. */
 const LINKS = [
+  ['/about', 'About'],
   ['/terms', 'Terms'],
   ['/sign-in', 'Sign in'],
 ]

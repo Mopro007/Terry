@@ -23,8 +23,9 @@ Each run prints the brief, the script with its evidence, an AI review, captions 
 | --- | --- |
 | `server.py` | HTTP endpoints. All but `/health` need `INTERNAL_SECRET` |
 | `runner.py` | Works through the weekly run, one step at a time, as Express decides |
-| `sources.py` | arXiv, Hugging Face, bioRxiv, Hacker News and OpenAlex |
+| `sources.py` | arXiv, Hugging Face, bioRxiv, medRxiv, Hacker News and OpenAlex |
 | `jobs.py` | Ratings, briefs, scripts, rewrites and reviews |
+| `fields.py` | Sets up a field that someone described in their own words |
 | `agent.py` | The paper chat, a hand-written tool loop |
 
 ## How a script is made
@@ -37,7 +38,7 @@ Each run prints the brief, the script with its evidence, an AI review, captions 
 
 The app asks for a style before each script. The suggestions are in `server/styles.js`, and people can also write their own structure. The chosen structure goes into the prompt, but never overrides the rules for facts.
 
-The voice lives in `terry_ai/style/`: `voice.md` holds the rules for every script, `structure.md` is the home style ("The honest take"), used when no other is chosen, and every `example-*.md` file is an approved script that the model learns from. To teach Terry more, add another example file.
+The voice lives in `terry_ai/style/`. `voice.md` holds the rules for every script, and `structure.md` is the home style ("The honest take"), used when no other is chosen. `owner/` holds the owner's own version of the home style and an approved script that the model learns from. Only the owner's scripts use it. Everybody else's scripts follow what that person wrote about their voice, which Express sends as `speaker`.
 
 ## Test
 

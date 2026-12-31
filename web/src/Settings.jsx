@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router'
 import { del, post, put, useData } from './api.js'
 import { changeTheme, savedTheme, THEMES } from './theme.js'
+import { FieldForm, VoiceForm } from './Welcome.jsx'
 import { attempt, Close, Dialog, Edge, Loading, PARTS, Problem, Ring, toast } from './ui.jsx'
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
@@ -46,7 +48,8 @@ export default function Settings({ session, onClose, onKeys, onSignOut }) {
               }}
             />
           )}
-          {data && <Form s={data} save={save} onRun={run} />}
+          {data && <Form s={data} save={save} onRun={run} onChange={setData} owner={session.user.owner} />}
+          <Help owner={session.user.owner} />
           <section>
             <h3>Your data</h3>
             <div className="row">
@@ -168,7 +171,29 @@ function Key({ provider, name, ending, shared, onDone }) {
   )
 }
 
-function Form({ s, save, onRun }) {
+function Help({ owner }) {
+  return (
+    <section>
+      <h3>Help and problems</h3>
+      <p>How to use Terry, who made it, and where to report something that doesn’t work.</p>
+      <div className="row">
+        <Link className="sec button" to="/about">
+          About Terry
+        </Link>
+        <Link className="sec button" to="/about#report">
+          Report a problem
+        </Link>
+        {owner && (
+          <Link className="sec button" to="/reports">
+            Read the reports
+          </Link>
+        )}
+      </div>
+    </section>
+  )
+}
+
+function Form({ s, save, onRun, onChange, owner }) {
   const [weights, setWeights] = useState(s.weights)
   useEffect(() => setWeights(s.weights), [s.weights])
   const noKey = new Map(s.keys.filter((k) => !k.ending && !k.shared).map((k) => [k.provider, k.name]))
@@ -192,6 +217,10 @@ function Form({ s, save, onRun }) {
       {label}
     </label>
   )
+  const onField = (next) => {
+    onChange(next)
+    toast(next.field.name === s.field.name ? 'Saved' : 'Field changed. Look for papers now, or wait for the weekly run.')
+  }
   return (
     <>
       <section>
@@ -266,7 +295,26 @@ function Form({ s, save, onRun }) {
       </section>
 
       <section>
-        <h3>Your niche</h3>
+        <h3>Your voice</h3>
+        <p>{owner ? 'Terry already knows how you talk, so your scripts use that. Anything you write here replaces it, and empty boxes bring it back.' : 'Terry writes your scripts the way you talk. New scripts follow what you save here.'}</p>
+        <VoiceForm
+          settings={s} button="Save your voice"
+          onDone={(next) => {
+            onChange(next)
+            toast('Saved')
+          }}
+        />
+      </section>
+
+      <section>
+        <h3>Your field</h3>
+        <p>
+          <b>{s.field.name}.</b> {s.field.about}
+        </p>
+        <details key={`${s.field.name}${s.field.description}`}>
+          <summary>Change your field</summary>
+          <FieldForm settings={s} current button="Use this field" onDone={onField} />
+        </details>
         <Save label="Search words, one per line" value={s.keywords.join('\n')} standard={s.defaults.keywords.join('\n')} rows={8} onSave={(v) => save({ keywords: v.split('\n') })} />
         <Save label="How Terry judges relevance" value={s.rubric} standard={s.defaults.rubric} rows={9} onSave={(v) => save({ rubric: v })} />
       </section>
