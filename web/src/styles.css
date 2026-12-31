@@ -253,7 +253,7 @@ section.grp{margin-bottom:44px}.grp h2{margin-bottom:12px}.count{color:var(--sof
 #toast:not(:popover-open){display:none}
 
 /* Teleprompter. Always navy with yellow, because it lies over the camera. */
-#rec,#edit{--bg:var(--navy);--ink:var(--yellow);background:var(--navy);color:var(--yellow);color-scheme:dark;--on-ink:var(--navy);--raised:color-mix(in srgb,var(--yellow) 14%,var(--navy));
+#rec,#edit{--bg:var(--navy);--ink:var(--yellow);background:var(--navy);color:var(--ink);color-scheme:dark;--on-ink:var(--navy);--raised:color-mix(in srgb,var(--yellow) 14%,var(--navy));
   --soft:color-mix(in srgb,var(--ink) 85%,var(--bg));--muted:var(--soft);--edge:color-mix(in srgb,var(--ink) 55%,var(--bg));--line:color-mix(in srgb,var(--ink) 25%,var(--bg));--card:var(--bg);animation:none}
 .stage{position:relative;height:100%;max-width:560px;margin:auto;overflow:hidden;background:var(--navy)}
 .stage .cam{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}.stage .hidden{visibility:hidden}
@@ -277,18 +277,8 @@ section.grp{margin-bottom:44px}.grp h2{margin-bottom:12px}.count{color:var(--sof
 .opts label{display:grid;grid-template-columns:116px 1fr 44px;gap:12px;align-items:center;font-size:16px;line-height:22px}.opts b{text-align:end}
 .opts select{grid-column:2/4}
 
-/* Video editor. It lies over the teleprompter. */
-.cutter{display:grid;grid-template-rows:auto minmax(0,1fr) auto}
-.cutter .top{position:static}
-.cutter .screen{position:relative;min-height:0}.cutter .screen>*{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}.cutter canvas{pointer-events:none}
-.cutter .ctl{position:static}
-.cutter progress{width:100%;height:8px;appearance:none;border:0;border-radius:3px;overflow:hidden;background:var(--line)}
-.cutter progress::-webkit-progress-bar{background:var(--line)}.cutter progress::-webkit-progress-value{background:var(--yellow);transition:width .3s}.cutter progress::-moz-progress-bar{background:var(--yellow)}
-/* No share is known yet: a highlighter runs along the bar */
-.cutter progress:not([value]){background:linear-gradient(var(--yellow),var(--yellow)) 0 0/35% 100% no-repeat var(--line);animation:along 1.2s ease-in-out infinite alternate}.cutter progress:not([value])::-webkit-progress-bar{background:none}
-@keyframes along{to{background-position:100% 0}}
-.cutter .tool>*{animation:rise .3s var(--ease)}
-.words{max-height:34vh;overflow-y:auto;display:grid;gap:8px}.words input{width:100%}
+/* The video editor is always the dark theme, so that the colors of the video stand out. The rest is in edit/editor.css. */
+#edit{--ink:var(--white);--raised:color-mix(in srgb,var(--white) 10%,var(--navy))}
 .left-take{margin-bottom:20px}.edit-saved{margin-top:36px;padding-top:28px;border-top:1px solid var(--line)}
 .sr{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden;clip-path:inset(50%)}label.button:focus-within{outline:2px solid currentColor;outline-offset:2px}
 
