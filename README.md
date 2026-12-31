@@ -1,6 +1,6 @@
 # Terry
 
-Terry finds new research where AI meets neuroscience, ranks it by how well it would work as a video, writes one-minute scripts with a source for every claim, and records you with a teleprompter over the camera.
+Terry finds new research in your field, ranks it by how well it would work as a video, writes one-minute scripts with a source for every claim, and records you with a teleprompter over the camera.
 
 ## Start it on your computer
 
@@ -46,6 +46,12 @@ Sign-up opens once Terry can send email. Render's free plan blocks mail ports, s
 - Limits: 50 sign-up codes a day, 10 codes and 3 new accounts a day from one network, 5 codes a day for one address.
 - The terms are in `web/src/terms.js`. Raise `VERSION` after a change, and everyone is asked again.
 - If email doesn't work, `npm run reset-password -- person@example.com` sets a new password, with your `MONGODB_URI` in `.env`.
+
+## Fields and voices
+
+Everyone picks a field at sign-up and can change it in **Settings**. `server/fields.js` holds the ready fields: where to look for papers, the search words, what counts as relevant, and the topics for Trends. To add one, add an entry there. Someone can also describe a field in their own words, and an AI sets up the same things with their key (`ai/terry_ai/fields.py`). Terry reads arXiv, bioRxiv, medRxiv and Hugging Face, so fields such as history or law bring few papers.
+
+People also describe how they talk, or paste a sample, and their scripts follow it. The owner's voice is built in (`ai/terry_ai/style/owner/`) and used only for the owner.
 
 ## See who uses Terry
 

@@ -18,6 +18,8 @@ beforeAll(async () => {
   await t.join(ada, 'ada@example.com', PASSWORD)
   guest = await t.db.User.findOne({ email: 'ada@example.com' }).lean()
   await ada.put('/api/keys/claude').send({ key: 'sk-ant-adas-own-secret-key-1234' }).expect(200)
+  await ada.put('/api/field').send({ id: 'ai-neuro' }).expect(200)
+  await ada.put('/api/voice').send({ about: '', sample: '' }).expect(200)
   await ada.post('/api/terms').send({ version: VERSION }).expect(200)
   await t.db.Run.deleteMany({})
 })

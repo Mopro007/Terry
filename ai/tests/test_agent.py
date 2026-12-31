@@ -8,6 +8,7 @@ import pytest
 
 from terry_ai import agent
 from terry_ai.keys import OWNER
+from terry_ai.prompts import HOME
 
 
 def sse(blocks, stop_reason):
@@ -98,7 +99,7 @@ SEARCH = {"type": "tool_use", "id": "t1", "name": "search_library", "input": {"q
 
 def test_loop_runs_a_tool_then_answers(server):
     server["replies"] = [([SEARCH], "tool_use"), ([{"type": "text", "text": "One older paper."}], "end_turn")]
-    events = list(agent.chat(OWNER, "u1", PAPER, ASK, None, "claude-opus-5-6", server["url"]))
+    events = list(agent.chat(OWNER, "u1", PAPER, ASK, None, "claude-opus-5-6", server["url"], HOME))
     assert [e["type"] for e in events] == ["usage", "tool", "text", "usage"]
     assert server["library"] == ["/internal/library?user=u1&q=spikes"]
     first, second = server["claude"]
@@ -116,20 +117,23 @@ def test_script_edit_becomes_a_proposal(server):
         "input": {"hook": "H", "body": "B", "reason": "R"},
     }
     server["replies"] = [([edit], "tool_use"), ([{"type": "text", "text": "Have a look."}], "end_turn")]
-    events = list(agent.chat(OWNER, "u1", PAPER, ASK, "Old script", "claude-opus-5-6", server["url"]))
+    events = list(agent.chat(OWNER, "u1", PAPER, ASK, "Old script", "claude-opus-5-6", server["url"], HOME))
     assert {"type": "proposal", "hook": "H", "body": "B", "reason": "R"} in events
 
 
 def test_loop_stops_after_six_tool_rounds(server):
     server["replies"] = [([SEARCH], "tool_use")]
-    events = list(agent.chat(OWNER, "u1", PAPER, ASK, None, "claude-opus-5-6", server["url"]))
+    events = list(agent.chat(OWNER, "u1", PAPER, ASK, None, "claude-opus-5-6", server["url"], HOME))
     assert events[-1]["type"] == "error" and "six tool rounds" in events[-1]["message"]
     assert len(server["library"]) == 6
 
 
 def test_refusal_is_an_error_not_an_answer(server):
     server["replies"] = [([], "refusal")]
-    assert "refusal" in list(agent.chat(OWNER, "u1", PAPER, ASK, None, "claude-opus-5-6", server["url"]))[-1]["message"]
+    assert (
+        "refusal"
+        in list(agent.chat(OWNER, "u1", PAPER, ASK, None, "claude-opus-5-6", server["url"], HOME))[-1]["message"]
+    )
 
 
 def gemini(*parts, reason="STOP"):
@@ -142,7 +146,7 @@ def gemini(*parts, reason="STOP"):
 
 
 def ask_gemini(server, script=None):
-    return list(agent.chat(OWNER, "u1", PAPER, ASK, script, "gemini-4-hydrogen", server["url"]))
+    return list(agent.chat(OWNER, "u1", PAPER, ASK, script, "gemini-4-hydrogen", server["url"], HOME))
 
 
 GEMINI_SEARCH = {
@@ -230,7 +234,7 @@ def gpt_calls(name, args):
 
 
 def ask_gpt(server, script=None):
-    return list(agent.chat(OWNER, "u1", PAPER, ASK, script, "gpt-6.2-sol", server["url"]))
+    return list(agent.chat(OWNER, "u1", PAPER, ASK, script, "gpt-6.2-sol", server["url"], HOME))
 
 
 THOUGHT = {"type": "reasoning", "id": "rs1", "summary": [], "encrypted_content": "secret"}

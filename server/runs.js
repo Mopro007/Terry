@@ -7,12 +7,12 @@ import * as ai from './ai.js'
 import { config } from './config.js'
 import { Chat, Found, Paper, Run, Score, Script, Settings, User } from './db.js'
 import { HttpError } from './errors.js'
+import { FIRST_FIELD, fieldKey, fieldOf, partOf, ratedIn, searchIn, sourcesOf } from './fields.js'
 import { stepOf } from './onboarding.js'
 import { lastDue } from './schedule.js'
 import { buzzScores, citationScores, defaultWeights, isRising, MIN_RELEVANCE, rawBuzz, total } from './scoring.js'
 
-const SOURCES = ['arxiv', 'huggingface', 'biorxiv']
-export const SOURCE_NAMES = { arxiv: 'arXiv', huggingface: 'Hugging Face', biorxiv: 'bioRxiv' }
+export const SOURCE_NAMES = { arxiv: 'arXiv', huggingface: 'Hugging Face', biorxiv: 'bioRxiv', medrxiv: 'medRxiv' }
 const RATE_BATCH = 10
 const SIGNAL_BATCH = 20
 const BRIEF_BATCH = 5
@@ -132,6 +132,14 @@ export function checkAi() {
 }
 export const isChecking = () => Boolean(checking)
 
+/** A run looks for one field. When the field changes, the run that is going would find the wrong papers. */
+export async function restartRun(userId) {
+  const run = await Run.findOne({ userId, status: 'running' }).lean()
+  if (!run) return
+  await fail(run, 'You changed your field.')
+  await startRun(userId, run.trigger === 'first' ? 'first' : 'manual').catch((error) => console.warn(error.message))
+}
+
 const finish = (run, notes = []) =>
   Run.updateOne(
     { _id: run._id },
@@ -176,9 +184,10 @@ export async function nextStep(runId) {
       return { step, keys, ...payload }
     }
 
-    const source = SOURCES.find((s) => !(s in run.fetched))
+    const field = fieldOf(settings)
+    const source = sourcesOf(field).find((s) => !(s in run.fetched))
     if (source) {
-      return wait('fetch', { source }, { source, days: run.days, settings: { keywords: settings.keywords } })
+      return wait('fetch', { source }, { source, days: run.days, search: searchIn(field, source, settings.keywords) })
     }
     if (!run.merged) {
       if (!Object.values(run.fetched).some(Number.isFinite)) {
@@ -198,7 +207,10 @@ export async function nextStep(runId) {
         return null
       }
       const papers = (await papersByIds(toRate)).map(forAi)
-      return wait('rate', { ids: toRate }, { papers, settings: { model: settings.briefModel, rubric: settings.rubric } })
+      return wait('rate', { ids: toRate }, {
+        papers,
+        settings: { model: settings.briefModel, rubric: settings.rubric, scope: field.scope, areas: field.areas.map((a) => a.id), topics: field.topics },
+      })
     }
 
     const relevant = await Score.find({ userId: run.userId, paper: { $in: run.candidates }, relevance: { $gte: MIN_RELEVANCE } }).distinct('paper')
@@ -218,7 +230,7 @@ export async function nextStep(runId) {
         await fallbackBriefs(run, toBrief)
         continue
       }
-      return wait('brief', { ids: toBrief }, { papers: (await papersByIds(toBrief)).map(forAi), settings: { model: settings.briefModel } })
+      return wait('brief', { ids: toBrief }, { papers: (await papersByIds(toBrief)).map(forAi), settings: { model: settings.briefModel, scope: field.scope } })
     }
     await finish(run)
     return null
@@ -252,13 +264,16 @@ const SAVE = {
   async rate(run, { ratings, usage }) {
     await ai.saveUsage(run.userId, usage)
     const allowed = new Set(run.waiting.ids.map(String))
+    const field = fieldOf(await Settings.findOne({ userId: run.userId }).lean())
+    // Without a key, the examples are always about the first field.
+    const rated = run.sample ? FIRST_FIELD : field
     await Score.bulkWrite(
       ratings
         .filter((r) => allowed.has(r.key))
         .map(({ key, ...r }) => ({
           updateOne: {
             filter: { userId: run.userId, paper: key },
-            update: { $set: { ...r, sample: Boolean(run.sample) }, $setOnInsert: { firstRun: run._id } },
+            update: { $set: { ...r, field: fieldKey(field), part: partOf(rated, r.area), sample: Boolean(run.sample) }, $setOnInsert: { firstRun: run._id } },
             upsert: true,
           },
         })),
@@ -342,6 +357,8 @@ async function merge(run) {
     for (const k of keys) byKey.set(k, known)
   }
 
+  // In a large field only the first papers are rated, so those that people already talk about come first.
+  unique.sort((a, b) => (b.upvotes ?? 0) - (a.upvotes ?? 0))
   const ids = []
   for (const paper of unique) {
     const same = [{ titleKey: titleKey(paper.title) }]
@@ -369,12 +386,15 @@ async function merge(run) {
   }
 
   // Sample runs always list the same papers, so there they count as new every time.
-  const known = await Score.find({ userId: run.userId, ...(run.sample ? { sample: { $ne: true } } : {}) }).distinct('paper')
+  // A paper that was rated for an earlier field is rated again for the new one, unless the person removed it.
+  const field = ratedIn(fieldOf(await Settings.findOne({ userId: run.userId }).lean()))
+  const known = await Score.find({ userId: run.userId, $or: [{ field }, { dismissed: true }], ...(run.sample ? { sample: { $ne: true } } : {}) }).distinct('paper')
   const candidates = without(ids, known)
   const rechecks = run.sample
     ? []
     : await Score.find({
         userId: run.userId,
+        field,
         paper: { $nin: candidates },
         relevance: { $gte: MIN_RELEVANCE },
         dismissed: false,

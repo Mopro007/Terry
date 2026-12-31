@@ -24,7 +24,7 @@ def do_step(step: str, data: dict) -> dict:
     if step == "fetch":
         if keys.sample:
             return {"papers": sample.candidates() if data["source"] == "arxiv" else []}
-        return {"papers": sources.fetch(data["source"], data.get("days", 7), settings.get("keywords", []))}
+        return {"papers": sources.fetch(data["source"], data.get("days", 7), data["search"])}
     if step == "rate":
         ratings, usages = jobs.rate(keys, data["papers"], settings)
         return {"ratings": ratings, "usage": [u.as_dict() for u in usages]}
