@@ -12,9 +12,10 @@ import httpx2
 from pydantic import BaseModel, ValidationError
 
 from . import prompts, sample
-from .config import sample_mode, shared_secret
+from .config import shared_secret
+from .keys import Keys
 from .papers import load
-from .providers import MAX_OUTPUT_TOKENS, ModelError, Usage, claude_error, claude_options
+from .providers import MAX_OUTPUT_TOKENS, ModelError, Usage, claude_client, claude_error, claude_options
 
 MAX_TOOL_ROUNDS = 6
 
@@ -60,7 +61,7 @@ def tool_definitions(has_script: bool) -> list[dict]:
     ]
 
 
-def run_tool(name: str, raw: object, express: httpx2.Client) -> tuple[str, dict | None]:
+def run_tool(name: str, raw: object, express: httpx2.Client, user: str) -> tuple[str, dict | None]:
     """Return the text for the model and, for a script edit, the event for the user."""
     try:
         args = TOOLS[name].model_validate(raw)
@@ -73,30 +74,35 @@ def run_tool(name: str, raw: object, express: httpx2.Client) -> tuple[str, dict 
         }
     try:
         if isinstance(args, SearchLibrary):
-            response = express.get("/internal/library", params={"q": args.query})
+            response = express.get("/internal/library", params={"user": user, "q": args.query})
         else:
             # A made-up id must not reach another endpoint.
-            response = express.get("/internal/library", params={"id": args.paper_id})
+            response = express.get("/internal/library", params={"user": user, "id": args.paper_id})
         response.raise_for_status()
         return json.dumps(response.json(), ensure_ascii=False), None
     except httpx2.HTTPError as error:
         return f"Error: the library could not be read. {error}", None
 
 
-def chat(saved: dict, history: list[dict], script: str | None, model: str, web_url: str) -> Iterator[dict]:
+def chat(
+    keys: Keys, user: str, saved: dict, history: list[dict], script: str | None, model: str, web_url: str
+) -> Iterator[dict]:
     """Yield events for the browser: text, tool, proposal, usage and error."""
-    if sample_mode():
+    if keys.sample:
         yield {"type": "text", "text": sample.chat_answer(saved, history[-1]["content"])}
         return
     try:
         if not model.startswith("claude-"):
             raise ModelError("The paper chat works with Claude models only. Choose one in Settings.")
-        yield from _loop(saved, history, script, model, web_url)
+        yield from _loop(keys, user, saved, history, script, model, web_url)
     except ModelError as error:
         yield {"type": "error", "message": str(error)}
 
 
-def _loop(saved: dict, history: list[dict], script: str | None, model: str, web_url: str) -> Iterator[dict]:
+def _loop(
+    keys: Keys, user: str, saved: dict, history: list[dict], script: str | None, model: str, web_url: str
+) -> Iterator[dict]:
+    client = claude_client(keys)
     system = prompts.chat_system(load(saved), script)
     tools = tool_definitions(bool(script))
     messages: list = [{"role": m["role"], "content": m["content"]} for m in history]
@@ -104,7 +110,7 @@ def _loop(saved: dict, history: list[dict], script: str | None, model: str, web_
     with httpx2.Client(base_url=web_url, headers=headers, timeout=30) as express:
         for round_number in range(MAX_TOOL_ROUNDS + 1):
             try:
-                with anthropic.Anthropic().beta.messages.stream(
+                with client.beta.messages.stream(
                     model=model,
                     max_tokens=MAX_OUTPUT_TOKENS,
                     system=system,
@@ -117,7 +123,7 @@ def _loop(saved: dict, history: list[dict], script: str | None, model: str, web_
                         if event.type == "text":
                             yield {"type": "text", "text": event.text}
                     reply = stream.get_final_message()
-            except (TypeError, anthropic.AnthropicError) as error:
+            except anthropic.AnthropicError as error:
                 raise claude_error(model, error) from error
             except ValueError as error:
                 raise ModelError("The answer was cut off. Please ask again.") from error
@@ -146,7 +152,7 @@ def _loop(saved: dict, history: list[dict], script: str | None, model: str, web_
                 if block.type != "tool_use":
                     continue
                 yield {"type": "tool", "label": LABELS.get(block.name, "Working")}
-                text, proposal = run_tool(block.name, block.input, express)
+                text, proposal = run_tool(block.name, block.input, express, user)
                 if proposal:
                     yield proposal
                 results.append(

@@ -1,16 +1,17 @@
 /** The only place that talks to terry-ai, the Python service. */
-import { config } from './config.js'
-import { Settings, Usage } from './db.js'
+import { config, modelName } from './config.js'
+import { Settings, Usage, User } from './db.js'
 import { HttpError } from './errors.js'
+import { PROVIDERS, readKeys } from './keys.js'
 
 const WAKE_LIMIT = 100_000 // a sleeping free Render service needs about a minute
 const CALL_LIMIT = 280_000
 const headers = { Authorization: `Bearer ${config.secret}`, 'Content-Type': 'application/json' }
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
-let status = { reachable: false, sample: null, claude: false, gemini: false }
+// Which keys terry-ai has in its environment. They belong to the owner. null: not known yet.
+let status = { reachable: false, claude: null, gemini: null }
 let checkedAt = 0
-export const lastStatus = () => status
 export const statusAge = () => Date.now() - checkedAt
 
 export async function wake(limit = WAKE_LIMIT) {
@@ -36,13 +37,43 @@ export async function readStatus(limit) {
     if (!response.ok) throw new Error(`status ${response.status}: INTERNAL_SECRET must be the same in both services`)
     status = { reachable: true, ...(await response.json()) }
   } catch (error) {
-    if (status.reachable || status.sample === null) console.warn('terry-ai:', error.message)
+    if (status.reachable || status.claude === null) console.warn('terry-ai:', error.message)
     status = { ...status, reachable: false }
   }
   return status
 }
 
-export async function call(path, body, limit = CALL_LIMIT) {
+/**
+ * Whose keys pay for this person's AI, and which ones they have. `sample`: no key at all, so only examples.
+ * Only the owner may use the keys in the environment. Everybody else has their own or none.
+ */
+export async function access(userId) {
+  const [user, keys] = await Promise.all([User.findById(userId, 'owner').lean(), readKeys(userId)])
+  const owner = user?.owner === true
+  const known = !owner || status.claude !== null
+  const claude = Boolean(keys.claude || (owner && status.claude))
+  const gemini = Boolean(keys.gemini || (owner && status.gemini))
+  return { keys: { ...keys, owner }, known, claude, gemini, sample: known && !claude && !gemini }
+}
+
+export const NO_KEY = 'Terry needs your own AI key for this. Add it in Settings.'
+
+/** Stop early without a key for this model. Sample papers are the exception: they work without one. */
+export async function needKey(userId, model, isSample) {
+  const has = await access(userId)
+  const provider = model.startsWith('claude-') ? 'claude' : 'gemini'
+  if (has[provider] || !has.known || (has.sample && isSample)) return
+  throw new HttpError(400, `${modelName(model)} needs a ${PROVIDERS[provider]} API key. Add yours in Settings.`)
+}
+
+/** Every request that can cost money goes through here, with the keys of the person it is for. */
+export async function call(userId, path, body, limit) {
+  const { keys } = await access(userId)
+  return send(path, { ...body, keys }, limit)
+}
+
+/** Without keys: only for requests that cost nothing. */
+export async function send(path, body, limit = CALL_LIMIT) {
   await wake()
   let response
   try {
@@ -62,7 +93,7 @@ export async function call(path, body, limit = CALL_LIMIT) {
 }
 
 export async function ask(userId, path, body) {
-  const { result, usage } = await (await call(path, body)).json()
+  const { result, usage } = await (await call(userId, path, body)).json()
   await saveUsage(userId, usage)
   return result
 }

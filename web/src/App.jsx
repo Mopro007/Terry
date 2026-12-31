@@ -3,7 +3,7 @@ import { Navigate, NavLink, Route, Routes, useLocation, useSearchParams } from '
 import { get } from './api.js'
 import { dropDraft } from './edit/draft.js'
 import Login from './Login.jsx'
-import { clearSaved, savedScripts } from './offline.js'
+import { clearSaved, isNewPerson, savedScripts } from './offline.js'
 import PaperDialog from './PaperDialog.jsx'
 import Papers from './Papers.jsx'
 import Scripts from './Scripts.jsx'
@@ -41,12 +41,20 @@ export default function App() {
   )
 }
 
+/** Scripts and an unsaved take on this device belong to one person. */
+function forgetDevice() {
+  clearSaved()
+  dropDraft()
+}
+
 function Terry() {
   const [session, setSession] = useState(null)
   const [slow, setSlow] = useState(false)
   const load = useCallback(async () => {
     try {
-      setSession(await get('/session'))
+      const next = await get('/session')
+      if (next.user && isNewPerson(next.user.email)) forgetDevice()
+      setSession(next)
     } catch {
       setSession({ offline: true })
     }
@@ -81,13 +89,13 @@ function Terry() {
     )
   }
   if (session.offline) return <Offline onRetry={load} />
-  if (!session.user) return <Login session={session} onDone={setSession} />
+  if (!session.user) return <Login session={session} onDone={load} />
   return (
     <SignedIn
       session={session}
+      onChange={load}
       onSignOut={() => {
-        clearSaved()
-        dropDraft()
+        forgetDevice()
         load()
       }}
     />
@@ -105,7 +113,7 @@ function Offline({ onRetry }) {
   )
 }
 
-function SignedIn({ session, onSignOut }) {
+function SignedIn({ session, onChange, onSignOut }) {
   const [params, setParams] = useSearchParams()
   const { pathname } = useLocation()
   const [version, setVersion] = useState(0) // grows when a dialog may have changed the page below
@@ -127,7 +135,7 @@ function SignedIn({ session, onSignOut }) {
       <div className="app">
         {session.ai.sample && (
           <div id="note">
-            Sample papers. <button onClick={page.onSettings}>Add your AI key</button> to get real ones.
+            No AI key yet. <button onClick={page.onSettings}>Add your AI key</button> to get real papers.
           </div>
         )}
         <main className="page" key={pathname}>
@@ -161,7 +169,7 @@ function SignedIn({ session, onSignOut }) {
           onClose={close}
         />
       )}
-      {settings && <Settings session={session} onClose={close} onSignOut={onSignOut} />}
+      {settings && <Settings session={session} onClose={close} onKeys={onChange} onSignOut={onSignOut} />}
     </>
   )
 }

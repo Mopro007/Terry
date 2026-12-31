@@ -9,7 +9,8 @@ import threading
 import httpx2
 
 from . import jobs, sample, sources
-from .config import sample_mode, shared_secret
+from .config import shared_secret
+from .keys import Keys
 from .providers import ModelError
 
 log = logging.getLogger(__name__)
@@ -19,17 +20,18 @@ _lock = threading.Lock()
 
 def do_step(step: str, data: dict) -> dict:
     settings = data.get("settings", {})
+    keys = Keys.model_validate(data["keys"])  # Express sends them with each step, so none are kept here
     if step == "fetch":
-        if sample_mode():
+        if keys.sample:
             return {"papers": sample.candidates() if data["source"] == "arxiv" else []}
         return {"papers": sources.fetch(data["source"], data.get("days", 7), settings.get("keywords", []))}
     if step == "rate":
-        ratings, usages = jobs.rate(data["papers"], settings)
+        ratings, usages = jobs.rate(keys, data["papers"], settings)
         return {"ratings": ratings, "usage": [u.as_dict() for u in usages]}
     if step == "signals":
-        return jobs.signals(data["papers"])
+        return jobs.signals(keys, data["papers"])
     if step == "brief":
-        briefs, usages = jobs.briefs(data["papers"], settings)
+        briefs, usages = jobs.briefs(keys, data["papers"], settings)
         return {"briefs": briefs, "usage": [u.as_dict() for u in usages]}
     raise ValueError(f"Unknown step {step}")
 
